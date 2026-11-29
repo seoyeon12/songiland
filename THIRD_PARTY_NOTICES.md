@@ -42,3 +42,17 @@ SOFTWARE.
 
 - React / React DOM: Copyright © Meta Platforms, Inc. and affiliates —
   https://github.com/facebook/react/blob/main/LICENSE
+
+## 데이터
+
+| 데이터 | 쓰는 앱 | 라이선스 | 출처 |
+| --- | --- | --- | --- |
+| KanjiVG 획순 데이터 (`r20260714`) | 아이우에오 | CC BY-SA 3.0 | http://kanjivg.tagaini.net |
+
+- 아이우에오의 획 데이터(`apps/aiueo/src/data/strokes/hiragana.json`)는 KanjiVG
+  (Copyright (C) 2009/2010/2011 Ulrich Apel)에서 히라가나 청음 46자만 골라 JSON으로 변환한 것입니다.
+  획 경로와 획 순서는 바꾸지 않았고, 획 번호 글자·그룹 구조·스타일은 뺐습니다.
+- 이 변환 데이터는 동일조건변경허락에 따라 Creative Commons Attribution-Share Alike 3.0
+  (https://creativecommons.org/licenses/by-sa/3.0/)으로 배포합니다. 앱 코드는 이 라이선스를 따르지
+  않는 별개의 저작물입니다. 자세한 내용은 `apps/aiueo/src/data/strokes/README.md`를 보세요.
+- KanjiVG와 그 저작자는 이 앱을 보증하거나 이 앱과 관계가 있지 않습니다.
