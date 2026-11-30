@@ -101,6 +101,15 @@ describe('v2 documents', () => {
   });
 });
 
+describe('settings', () => {
+  it('keeps the 쓰기 mode added in stage 3 and falls back for modes it does not know', () => {
+    const settings = (studyMode: string) =>
+      parseSaved(JSON.stringify({ version: 2, bookmarks: [], settings: { studyMode } })).settings;
+    expect(settings('write').studyMode).toBe('write');
+    expect(settings('speak').studyMode).toBe('cards');
+  });
+});
+
 describe('progress store', () => {
   it('toggles bookmarks and saves them under the versioned key', () => {
     const storage = memoryStorage();

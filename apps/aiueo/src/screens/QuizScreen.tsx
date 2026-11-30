@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { QuizRoute } from '../app/router';
 import type { PlayResult } from '../audio/player';
+import { StudyResult, type StudyResultItem } from '../components/StudyResult';
 import type { KanaChar } from '../data/kana';
 import { buildQuiz, type Question } from '../features/quiz/questions';
 import {
@@ -31,8 +32,6 @@ export type QuizScreenProps = {
   onSwitchToRead: () => void;
   onBack: () => void;
 };
-
-type Result = { kana: KanaChar; correct: boolean };
 
 /** 주소에 시드가 없을 때(바로 들어온 경우) 쓰는 고정 시드. */
 const FALLBACK_SEED = 1;
@@ -80,7 +79,7 @@ export function QuizScreen({
   const [picked, setPicked] = useState<string | null>(null);
   /** 낸 답. 내면 정답·오답을 보여 주고 "다음"을 기다린다. */
   const [chosen, setChosen] = useState<string | null>(null);
-  const [results, setResults] = useState<Result[]>([]);
+  const [results, setResults] = useState<StudyResultItem[]>([]);
   /** 듣고 고르기에서 이 문제 소리를 들었는가. 듣기 전에는 보기를 누를 수 없다. */
   const [heard, setHeard] = useState(false);
   /** 소리를 낼 수 없다고 확인됐다. 소리 보기는 로마자로, 듣고 고르기는 안내로 바꾼다. */
@@ -304,7 +303,7 @@ export function QuizScreen({
         )}
 
         {done && (
-          <QuizResult
+          <StudyResult
             results={results}
             bookmarks={bookmarks}
             onToggleBookmark={onToggleBookmark}
@@ -388,88 +387,6 @@ function ChoiceButton({
     >
       {content}
     </button>
-  );
-}
-
-function QuizResult({
-  results,
-  bookmarks,
-  onToggleBookmark,
-  onRestart,
-  onBack,
-}: {
-  results: readonly Result[];
-  bookmarks: ReadonlySet<string>;
-  onToggleBookmark: (id: string) => void;
-  onRestart: () => void;
-  onBack: () => void;
-}) {
-  const score = results.filter((result) => result.correct).length;
-  const wrong = [
-    ...new Map(
-      results.filter((result) => !result.correct).map((result) => [result.kana.id, result.kana]),
-    ).values(),
-  ];
-  const unsaved = wrong.filter((kana) => !bookmarks.has(kana.id));
-
-  return (
-    <section className="quiz__result" aria-label="결과">
-      <p className="quiz__score">
-        <strong>{score}</strong> / {results.length} 맞혔어요
-      </p>
-
-      {wrong.length === 0 ? (
-        <p className="quiz__perfect">모두 맞혔어요! 🎉</p>
-      ) : (
-        <>
-          <h2 className="quiz__result-head">틀린 문자</h2>
-          <p className="aiueo__lead">내 문자에 담아 두면 따로 모아 다시 익힐 수 있어요.</p>
-          <ul className="quiz__wrong" aria-label="틀린 문자">
-            {wrong.map((kana) => {
-              const saved = bookmarks.has(kana.id);
-              return (
-                <li key={kana.id}>
-                  <button
-                    type="button"
-                    className={`quiz__wrong-item${saved ? ' quiz__wrong-item--on' : ''}`}
-                    onClick={() => onToggleBookmark(kana.id)}
-                    aria-pressed={saved}
-                    aria-label={`${kana.char} ${kana.romaji} 내 문자에 담기`}
-                  >
-                    <span className="quiz__wrong-kana" lang="ja" aria-hidden>
-                      {kana.char}
-                    </span>
-                    <span className="quiz__wrong-romaji" aria-hidden>
-                      {kana.romaji}
-                    </span>
-                    <span className="quiz__wrong-mark" aria-hidden>
-                      {saved ? '★' : '☆'}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <button
-            type="button"
-            className="btn"
-            disabled={unsaved.length === 0}
-            onClick={() => unsaved.forEach((kana) => onToggleBookmark(kana.id))}
-          >
-            {unsaved.length === 0 ? '★ 모두 담았어요' : '☆ 틀린 문자 모두 담기'}
-          </button>
-        </>
-      )}
-
-      <div className="quiz__result-actions">
-        <button type="button" className="btn btn--primary btn--large" onClick={onRestart}>
-          한 판 더
-        </button>
-        <button type="button" className="btn btn--large" onClick={onBack}>
-          돌아가기
-        </button>
-      </div>
-    </section>
   );
 }
 

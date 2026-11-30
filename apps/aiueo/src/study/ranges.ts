@@ -2,7 +2,7 @@ import { HIRAGANA_SEION, HIRAGANA_SEION_ROWS, type KanaChar } from '../data/kana
 import { isDue, isWeak, type MasteryMap } from '../progress/mastery';
 
 /**
- * 학습 범위. 카드(그리고 다음 단계의 퀴즈·쓰기)가 모두 같은 범위를 쓴다(기획서 6장).
+ * 학습 범위. 카드·퀴즈·쓰기가 모두 같은 범위를 쓴다(기획서 6장).
  * id는 화면 주소에 들어간다: `seion`, `row-ka`, `mine`, `review`, `weak`.
  */
 export type StudyRange = {
@@ -12,9 +12,9 @@ export type StudyRange = {
 };
 
 export const MINE_RANGE_ID = 'mine';
-/** 복습일이 된 문자(읽기 숙련도). */
+/** 복습일이 된 문자. 카드·퀴즈는 읽기 숙련도, 쓰기는 쓰기 숙련도로 정한다. */
 export const REVIEW_RANGE_ID = 'review';
-/** 최근 오답률이 높은 문자(읽기 숙련도). */
+/** 최근 오답률이 높은 문자. 숙련도는 위와 같이 방식에 따라 고른다. */
 export const WEAK_RANGE_ID = 'weak';
 const SEION_RANGE_ID = 'seion';
 
@@ -53,7 +53,7 @@ export function bookmarkedKana(bookmarks: ReadonlySet<string>): KanaChar[] {
   return HIRAGANA_SEION.filter((kana) => bookmarks.has(kana.id));
 }
 
-/** 숙련도로 정하는 범위에 필요한 것. `today`는 `YYYY-MM-DD`. */
+/** 숙련도로 정하는 범위에 필요한 것. `mastery`는 방식에 맞는 기술(읽기나 쓰기)의 기록, `today`는 `YYYY-MM-DD`. */
 export type StudyProgress = {
   mastery: MasteryMap;
   today: string;

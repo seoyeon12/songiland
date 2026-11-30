@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { QUIZ_LENGTH } from '../features/quiz/questions';
+import { WRITE_LENGTH } from '../features/writing/session';
 import type { ChoiceStyle, StudyMode } from '../progress/store';
 import {
   bookmarkedKana,
@@ -15,7 +16,10 @@ import {
 
 export type StudyScreenProps = {
   bookmarks: ReadonlySet<string>;
+  /** 읽기 숙련도. 카드·퀴즈의 "복습할 문자"와 "약한 문자"를 정한다. */
   progress: StudyProgress;
+  /** 쓰기 숙련도. 방식이 쓰기일 때는 두 범위를 이것으로 정한다. */
+  writingProgress: StudyProgress;
   /** 마지막으로 고른 방식과 보기 표기(저장소 설정). */
   mode: StudyMode;
   choices: ChoiceStyle;
@@ -23,7 +27,7 @@ export type StudyScreenProps = {
   soundSupported: boolean;
   onModeChange: (mode: StudyMode) => void;
   onChoicesChange: (choices: ChoiceStyle) => void;
-  /** 범위를 골랐다. 카드면 `shuffle`이 섞기 여부다. */
+  /** 범위를 골랐다. 카드면 `shuffle`이 섞기 여부다(퀴즈와 쓰기는 늘 섞는다). */
   onStart: (rangeId: string, mode: StudyMode, shuffle: boolean) => void;
 };
 
@@ -31,7 +35,15 @@ const MODES: ReadonlyArray<{ mode: StudyMode; label: string; detail: string }> =
   { mode: 'cards', label: '카드', detail: '넘기며 보기' },
   { mode: 'read', label: '보고 고르기', detail: '문자 → 발음' },
   { mode: 'listen', label: '듣고 고르기', detail: '소리 → 문자' },
+  { mode: 'write', label: '쓰기', detail: '획순대로' },
 ];
+
+/** 한 판에 내는 문자 수의 한도. 카드는 범위를 모두 본다. */
+const ROUND_LENGTH: Partial<Record<StudyMode, number>> = {
+  read: QUIZ_LENGTH,
+  listen: QUIZ_LENGTH,
+  write: WRITE_LENGTH,
+};
 
 const NO_SOUND = '이 기기에서는 일본어 소리를 낼 수 없어서 쓸 수 없어요.';
 
@@ -41,7 +53,8 @@ const NO_SOUND = '이 기기에서는 일본어 소리를 낼 수 없어서 쓸 
  */
 export function StudyScreen({
   bookmarks,
-  progress,
+  progress: readingProgress,
+  writingProgress,
   mode: savedMode,
   choices: savedChoices,
   soundSupported,
@@ -57,7 +70,9 @@ export function StudyScreen({
   // 소리를 낼 수 없는 기기에서는 저장된 설정이 소리 쪽이어도 쓸 수 있는 쪽으로 보여 준다.
   const mode: StudyMode = savedMode === 'listen' && !soundSupported ? 'read' : savedMode;
   const choices: ChoiceStyle = soundSupported ? savedChoices : 'romaji';
-  const isQuiz = mode !== 'cards';
+  const roundLength = ROUND_LENGTH[mode];
+  // 쓰기에서는 쓰기 숙련도로 복습할·약한 문자를 정한다(2026-11-30 개발자 결정).
+  const progress = mode === 'write' ? writingProgress : readingProgress;
 
   const special: Array<{ id: string; label: string; icon: string; kana: number; empty: string }> =
     [
@@ -85,7 +100,10 @@ export function StudyScreen({
     ];
 
   function detail(count: number): string {
-    return isQuiz && count > QUIZ_LENGTH ? `${count}자 중 ${QUIZ_LENGTH}문제` : `${count}자`;
+    if (roundLength === undefined || count <= roundLength) {
+      return `${count}자`;
+    }
+    return mode === 'write' ? `${count}자 중 ${roundLength}자` : `${count}자 중 ${roundLength}문제`;
   }
 
   return (
@@ -97,7 +115,7 @@ export function StudyScreen({
 
       <fieldset className="study__group">
         <legend className="study__legend">방식</legend>
-        <div className="segmented">
+        <div className="segmented segmented--modes">
           {MODES.map((item) => {
             const disabled = item.mode === 'listen' && !soundSupported;
             return (
@@ -170,6 +188,12 @@ export function StudyScreen({
 
       {mode === 'listen' && (
         <p className="aiueo__lead">소리를 듣고 알맞은 글자를 골라요. 문제마다 ▶ 듣기를 눌러요.</p>
+      )}
+
+      {mode === 'write' && (
+        <p className="aiueo__lead">
+          획순을 보고, 따라 쓰고, 안내선 없이 써요. 복습할·약한 문자는 쓰기 기록으로 골라요.
+        </p>
       )}
 
       <ul className="ranges" aria-label="학습 범위">

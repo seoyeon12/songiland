@@ -8,7 +8,7 @@ export type KanaChartProps = {
   rows: readonly KanaRow[];
   /** 북마크한 문자 id. 칸 모서리에 ★로 표시한다. */
   bookmarks?: ReadonlySet<string>;
-  /** 문자 id → 읽기 숙련도(1~5). 없는 문자는 아직 풀어 보지 않은 것이다. 칸 색과 막대로 보여 준다. */
+  /** 문자 id → 숙련도(1~5, 읽기나 쓰기). 없는 문자는 아직 해 보지 않은 것이다. 칸 색과 막대로 보여 준다. */
   levels?: ReadonlyMap<string, number>;
   /** 칸을 누르면 부른다. 소리 재생도 이 안에서 바로 해야 iOS가 막지 않는다. */
   onSelect?: (kana: KanaChar) => void;

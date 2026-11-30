@@ -40,6 +40,16 @@ describe('routes', () => {
     expect(parseRoute('/cards/mine', '?shuffle=abc')).toEqual({ screen: 'deck', range: 'mine' });
   });
 
+  it('reads a writing session with its seed, and the about screen', () => {
+    expect(parseRoute('/write/row-ka', '?shuffle=42')).toEqual({
+      screen: 'write',
+      range: 'row-ka',
+      shuffle: 42,
+    });
+    expect(parseRoute('/write/review/', '')).toEqual({ screen: 'write', range: 'review' });
+    expect(parseRoute('/about', '')).toEqual({ screen: 'about' });
+  });
+
   it('sends unknown paths to the chart', () => {
     expect(parseRoute('/nope', '')).toEqual({ screen: 'chart' });
     expect(parseRoute('/cards/Bad_Range', '')).toEqual({ screen: 'chart' });
@@ -55,6 +65,9 @@ describe('routes', () => {
       { screen: 'quiz', range: 'review', mode: 'read', choices: 'romaji' },
       { screen: 'quiz', range: 'mine', mode: 'read', choices: 'sound', shuffle: 3 },
       { screen: 'quiz', range: 'seion', mode: 'listen', choices: 'romaji', shuffle: 12 },
+      { screen: 'write', range: 'weak' },
+      { screen: 'write', range: 'mine', shuffle: 5 },
+      { screen: 'about' },
     ];
     for (const route of routes) {
       const url = new URL(routeUrl(route), 'https://aiueo.arosys.kr');
