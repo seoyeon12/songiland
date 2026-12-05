@@ -1,0 +1,232 @@
+/* 획순 쓰기. 카드 넘기기(deck.css)의 머리·본문 틀과 퀴즈 결과(quiz.css)를 같이 쓴다. */
+.write {
+  /* 퀴즈와 같은 정답 색(결과 화면도 같이 쓴다). */
+  --quiz-right: #15803d;
+  --quiz-right-soft: #e7f6ec;
+  --write-ink: var(--songi-text);
+  --write-guide: #d9d4cc;
+  --write-grid: #e8e4dd;
+  --write-draw: var(--songi-accent);
+  --write-next: var(--songi-primary);
+}
+
+.write__main {
+  gap: 0.75rem;
+}
+
+.write__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.write__kana {
+  font-family: var(--aiueo-kana-font);
+  font-size: 2.25rem;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.write__reading {
+  flex: 1;
+  color: var(--songi-text-muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.write__sound {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font-size: 1.125rem;
+}
+
+.write__steps {
+  width: 100%;
+}
+
+.write__steps .segmented__option {
+  min-height: 2.75rem;
+}
+
+.write__stage {
+  width: min(100%, 22rem, 52dvh);
+  aspect-ratio: 1;
+}
+
+.stroke-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--songi-border);
+  border-radius: var(--songi-radius-lg);
+  background: var(--songi-surface);
+  box-shadow: var(--songi-shadow);
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 쓰는 칸에서는 손가락 움직임을 스크롤·확대로 쓰지 않는다. */
+.stroke-pad {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+
+.stroke-pad--locked {
+  cursor: default;
+}
+
+.stroke-grid line {
+  stroke: var(--write-grid);
+  stroke-width: 0.5;
+  stroke-dasharray: 2 2;
+}
+
+.stroke-guide path {
+  stroke: var(--write-guide);
+  stroke-width: 5;
+}
+
+.stroke-ink path {
+  stroke: var(--write-ink);
+  stroke-width: 4.5;
+}
+
+.stroke-hint path {
+  stroke: var(--write-draw);
+  stroke-width: 4.5;
+  opacity: 0.85;
+}
+
+.stroke-drawing {
+  stroke: var(--write-draw);
+  stroke-width: 4.5;
+}
+
+.stroke-next circle {
+  fill: var(--write-next);
+}
+
+.stroke-number {
+  fill: var(--songi-text-muted);
+  stroke: none;
+  font-family: system-ui, sans-serif;
+  font-size: 7px;
+  font-weight: 700;
+}
+
+.stroke-next .stroke-number {
+  fill: var(--write-next);
+}
+
+/*
+ * 획을 시작점부터 끝점까지 그린다. pathLength=1이라 길이와 상관없이 같은 값으로 된다.
+ * 차례를 기다리는 획은 둥근 끝 모양이 점으로 보이지 않게 감춰 둔다(fill-mode both).
+ */
+.stroke-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation-name: stroke-draw;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+
+@keyframes stroke-draw {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stroke-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+.write__message {
+  min-height: 2.75rem;
+  margin: 0;
+  color: var(--songi-text-muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.write__message--done {
+  color: var(--quiz-right);
+  font-weight: 800;
+}
+
+.write__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.write__actions .btn {
+  /* 큰 버튼의 기본 최소 폭(12rem)이면 좁은 휴대폰에서 두 개가 한 줄에 들어가지 않는다. */
+  min-width: 0;
+  min-height: 3.25rem;
+  padding-inline: 0.75rem;
+}
+
+.write__credit {
+  margin: auto 0 0;
+  color: var(--songi-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.write__credit a {
+  display: inline-block;
+  padding-block: 0.5rem;
+  color: inherit;
+}
+
+/* --- 정보·출처 --- */
+.about__main {
+  align-items: stretch;
+  gap: 1.25rem;
+}
+
+.about__title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+
+.about__section h2 {
+  margin: 0 0 0.375rem;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+
+.about__section p,
+.about__section ul {
+  margin: 0 0 0.5rem;
+  line-height: 1.6;
+}
+
+.about__section ul {
+  padding-left: 1.25rem;
+}
+
+.about__small {
+  color: var(--songi-text-muted);
+  font-size: 0.8125rem;
+}

@@ -15,6 +15,7 @@ import {
 
 export type StudyScreenProps = {
   bookmarks: ReadonlySet<string>;
+  /** 복습할·약한 문자를 셀 숙련도. 쓰기면 쓰기 숙련도, 아니면 읽기 숙련도다. */
   progress: StudyProgress;
   /** 마지막으로 고른 방식과 보기 표기(저장소 설정). */
   mode: StudyMode;
@@ -23,7 +24,7 @@ export type StudyScreenProps = {
   soundSupported: boolean;
   onModeChange: (mode: StudyMode) => void;
   onChoicesChange: (choices: ChoiceStyle) => void;
-  /** 범위를 골랐다. 카드면 `shuffle`이 섞기 여부다. */
+  /** 범위를 골랐다. 카드·쓰기면 `shuffle`이 섞기 여부다. */
   onStart: (rangeId: string, mode: StudyMode, shuffle: boolean) => void;
 };
 
@@ -31,6 +32,7 @@ const MODES: ReadonlyArray<{ mode: StudyMode; label: string; detail: string }> =
   { mode: 'cards', label: '카드', detail: '넘기며 보기' },
   { mode: 'read', label: '보고 고르기', detail: '문자 → 발음' },
   { mode: 'listen', label: '듣고 고르기', detail: '소리 → 문자' },
+  { mode: 'write', label: '쓰기', detail: '획순 따라 쓰기' },
 ];
 
 const NO_SOUND = '이 기기에서는 일본어 소리를 낼 수 없어서 쓸 수 없어요.';
@@ -57,7 +59,7 @@ export function StudyScreen({
   // 소리를 낼 수 없는 기기에서는 저장된 설정이 소리 쪽이어도 쓸 수 있는 쪽으로 보여 준다.
   const mode: StudyMode = savedMode === 'listen' && !soundSupported ? 'read' : savedMode;
   const choices: ChoiceStyle = soundSupported ? savedChoices : 'romaji';
-  const isQuiz = mode !== 'cards';
+  const isQuiz = mode === 'read' || mode === 'listen';
 
   const special: Array<{ id: string; label: string; icon: string; kana: number; empty: string }> =
     [
@@ -97,7 +99,7 @@ export function StudyScreen({
 
       <fieldset className="study__group">
         <legend className="study__legend">방식</legend>
-        <div className="segmented">
+        <div className="segmented segmented--two">
           {MODES.map((item) => {
             const disabled = item.mode === 'listen' && !soundSupported;
             return (
@@ -122,7 +124,7 @@ export function StudyScreen({
         {!soundSupported && <p className="study__note">듣고 고르기: {NO_SOUND}</p>}
       </fieldset>
 
-      {mode === 'cards' && (
+      {(mode === 'cards' || mode === 'write') && (
         <label className="aiueo__switch" htmlFor={shuffleId}>
           <input
             id={shuffleId}
@@ -170,6 +172,12 @@ export function StudyScreen({
 
       {mode === 'listen' && (
         <p className="aiueo__lead">소리를 듣고 알맞은 글자를 골라요. 문제마다 ▶ 듣기를 눌러요.</p>
+      )}
+
+      {mode === 'write' && (
+        <p className="aiueo__lead">
+          글자마다 획순을 보고, 흐린 글자 위에 따라 쓴 다음 혼자 써요. 손가락이나 펜으로 그어요.
+        </p>
       )}
 
       <ul className="ranges" aria-label="학습 범위">

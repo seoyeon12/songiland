@@ -12,6 +12,9 @@ import type { ChoiceStyle } from '../progress/store';
  * - 퀴즈 `/quiz/<범위>?mode=listen&choices=sound&shuffle=<시드>`도 탭 위에 push한다.
  *   `mode`가 없으면 문자 보고 발음 고르기, `choices`가 없으면 로마자 보기다. 문제 목록은 시드로
  *   정해지고, 푼 진도는 주소에 남기지 않는다(새로 고치면 같은 시드로 처음부터).
+ * - 쓰기 연습 `/write/<범위>?shuffle=<시드>`도 탭 위에 push한다. 시드가 없으면 오십음도 순서이고,
+ *   진도는 퀴즈처럼 주소에 남기지 않는다.
+ * - 정보·출처 `/about`도 탭 위에 push한다.
  */
 export type Tab = 'chart' | 'study' | 'mine';
 
@@ -39,12 +42,21 @@ export type QuizRoute = {
   shuffle?: number;
 };
 
-export type Route = { screen: Tab } | DeckRoute | QuizRoute;
+export type WriteRoute = {
+  screen: 'write';
+  range: string;
+  /** 섞기 시드. 없으면 오십음도 순서. */
+  shuffle?: number;
+};
+
+export type Route = { screen: Tab } | { screen: 'about' } | DeckRoute | QuizRoute | WriteRoute;
 
 const TAB_PATHS: Record<Tab, string> = { chart: '/', study: '/study', mine: '/mine' };
 
 /** 1단계에서 쓰던 주소. */
 const LEGACY_TAB_PATHS: Record<string, Tab> = { '/cards': 'study' };
+
+const ABOUT_PATH = '/about';
 
 function readShuffle(params: URLSearchParams): number | undefined {
   const shuffle = Number(params.get('shuffle'));
@@ -61,7 +73,19 @@ export function parseRoute(pathname: string, search: string): Route {
   if (legacy) {
     return { screen: legacy };
   }
+  if (path === ABOUT_PATH) {
+    return { screen: 'about' };
+  }
   const params = new URLSearchParams(search);
+  const write = /^\/write\/([a-z0-9-]+)$/.exec(path);
+  if (write?.[1]) {
+    const route: WriteRoute = { screen: 'write', range: write[1] };
+    const shuffle = readShuffle(params);
+    if (shuffle) {
+      route.shuffle = shuffle;
+    }
+    return route;
+  }
   const quiz = /^\/quiz\/([a-z0-9-]+)$/.exec(path);
   if (quiz?.[1]) {
     const route: QuizRoute = {
@@ -101,6 +125,12 @@ export function parseRoute(pathname: string, search: string): Route {
 export function routeUrl(route: Route): string {
   if (route.screen === 'quiz') {
     return quizUrl(route);
+  }
+  if (route.screen === 'write') {
+    return `/write/${route.range}${route.shuffle ? `?shuffle=${route.shuffle}` : ''}`;
+  }
+  if (route.screen === 'about') {
+    return ABOUT_PATH;
   }
   if (route.screen !== 'deck') {
     return TAB_PATHS[route.screen];

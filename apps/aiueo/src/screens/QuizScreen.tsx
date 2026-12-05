@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { QuizRoute } from '../app/router';
 import type { PlayResult } from '../audio/player';
+import { ResultPanel, type Result } from '../components/ResultPanel';
 import type { KanaChar } from '../data/kana';
 import { buildQuiz, type Question } from '../features/quiz/questions';
 import {
@@ -31,8 +32,6 @@ export type QuizScreenProps = {
   onSwitchToRead: () => void;
   onBack: () => void;
 };
-
-type Result = { kana: KanaChar; correct: boolean };
 
 /** 주소에 시드가 없을 때(바로 들어온 경우) 쓰는 고정 시드. */
 const FALLBACK_SEED = 1;
@@ -304,8 +303,11 @@ export function QuizScreen({
         )}
 
         {done && (
-          <QuizResult
+          <ResultPanel
             results={results}
+            scoreText="맞혔어요"
+            missedTitle="틀린 문자"
+            perfectText="모두 맞혔어요!"
             bookmarks={bookmarks}
             onToggleBookmark={onToggleBookmark}
             onRestart={onRestart}
@@ -388,88 +390,6 @@ function ChoiceButton({
     >
       {content}
     </button>
-  );
-}
-
-function QuizResult({
-  results,
-  bookmarks,
-  onToggleBookmark,
-  onRestart,
-  onBack,
-}: {
-  results: readonly Result[];
-  bookmarks: ReadonlySet<string>;
-  onToggleBookmark: (id: string) => void;
-  onRestart: () => void;
-  onBack: () => void;
-}) {
-  const score = results.filter((result) => result.correct).length;
-  const wrong = [
-    ...new Map(
-      results.filter((result) => !result.correct).map((result) => [result.kana.id, result.kana]),
-    ).values(),
-  ];
-  const unsaved = wrong.filter((kana) => !bookmarks.has(kana.id));
-
-  return (
-    <section className="quiz__result" aria-label="결과">
-      <p className="quiz__score">
-        <strong>{score}</strong> / {results.length} 맞혔어요
-      </p>
-
-      {wrong.length === 0 ? (
-        <p className="quiz__perfect">모두 맞혔어요! 🎉</p>
-      ) : (
-        <>
-          <h2 className="quiz__result-head">틀린 문자</h2>
-          <p className="aiueo__lead">내 문자에 담아 두면 따로 모아 다시 익힐 수 있어요.</p>
-          <ul className="quiz__wrong" aria-label="틀린 문자">
-            {wrong.map((kana) => {
-              const saved = bookmarks.has(kana.id);
-              return (
-                <li key={kana.id}>
-                  <button
-                    type="button"
-                    className={`quiz__wrong-item${saved ? ' quiz__wrong-item--on' : ''}`}
-                    onClick={() => onToggleBookmark(kana.id)}
-                    aria-pressed={saved}
-                    aria-label={`${kana.char} ${kana.romaji} 내 문자에 담기`}
-                  >
-                    <span className="quiz__wrong-kana" lang="ja" aria-hidden>
-                      {kana.char}
-                    </span>
-                    <span className="quiz__wrong-romaji" aria-hidden>
-                      {kana.romaji}
-                    </span>
-                    <span className="quiz__wrong-mark" aria-hidden>
-                      {saved ? '★' : '☆'}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <button
-            type="button"
-            className="btn"
-            disabled={unsaved.length === 0}
-            onClick={() => unsaved.forEach((kana) => onToggleBookmark(kana.id))}
-          >
-            {unsaved.length === 0 ? '★ 모두 담았어요' : '☆ 틀린 문자 모두 담기'}
-          </button>
-        </>
-      )}
-
-      <div className="quiz__result-actions">
-        <button type="button" className="btn btn--primary btn--large" onClick={onRestart}>
-          한 판 더
-        </button>
-        <button type="button" className="btn btn--large" onClick={onBack}>
-          돌아가기
-        </button>
-      </div>
-    </section>
   );
 }
 

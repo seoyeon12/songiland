@@ -133,6 +133,17 @@ describe('progress store', () => {
     expect(createProgressStore(storage).settings().quizChoices).toBe('sound');
   });
 
+  it('records writing separately from reading and keeps the 쓰기 mode', () => {
+    const storage = memoryStorage();
+    const store = createProgressStore(storage);
+    store.recordAnswer('writing', 'hiragana-a', false, NOW);
+    store.updateSettings({ studyMode: 'write' });
+    const reopened = createProgressStore(storage);
+    expect(reopened.mastery().writing['hiragana-a']).toMatchObject({ box: 1, recent: [0] });
+    expect(reopened.mastery().reading).toEqual({});
+    expect(reopened.settings().studyMode).toBe('write');
+  });
+
   it('reads bookmarks saved by an earlier visit', () => {
     const storage = memoryStorage({
       [STORE_KEY]: JSON.stringify({ version: 1, bookmarks: ['hiragana-n'] }),

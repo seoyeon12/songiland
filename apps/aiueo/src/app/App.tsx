@@ -8,8 +8,10 @@ import { createProgressStore, type ProgressStore, type StudyMode } from '../prog
 import { ChartScreen } from '../screens/ChartScreen';
 import { DeckScreen } from '../screens/DeckScreen';
 import { MineScreen } from '../screens/MineScreen';
+import { AboutScreen } from '../screens/AboutScreen';
 import { QuizScreen } from '../screens/QuizScreen';
 import { StudyScreen } from '../screens/StudyScreen';
+import { WriteScreen } from '../screens/WriteScreen';
 import { bookmarkedKana, MINE_RANGE_ID, newShuffleSeed, type StudyProgress } from '../study/ranges';
 import { useRoute, type QuizRoute, type Route } from './router';
 import './app.css';
@@ -30,7 +32,7 @@ export type AppProps = {
   now?: () => Date;
 };
 
-/** 아이우에오 앱. 하단 탭(문자표·학습·내 문자)과 그 위에 쌓이는 카드 넘기기·퀴즈 화면. */
+/** 아이우에오 앱. 하단 탭(문자표·학습·내 문자)과 그 위에 쌓이는 카드 넘기기·퀴즈·쓰기 화면. */
 export function App(props: AppProps) {
   const [audio] = useState(() => props.audio ?? createKanaAudio());
   const [store] = useState(() => props.store ?? createProgressStore());
@@ -50,7 +52,10 @@ export function App(props: AppProps) {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  const progress: StudyProgress = { mastery: mastery.reading, today: dayKey(now()) };
+  const today = dayKey(now());
+  const progress: StudyProgress = { mastery: mastery.reading, today };
+  // 쓰기의 복습할·약한 문자는 쓰기 숙련도로 정한다(읽기와 따로 기록, 기획서 7장).
+  const writingProgress: StudyProgress = { mastery: mastery.writing, today };
   const soundSupported = HIRAGANA_SEION.every((kana) => audio.canPlay(kana));
 
   function go(next: Route, how: 'push' | 'replace') {
@@ -86,6 +91,8 @@ export function App(props: AppProps) {
   function startStudy(range: string, mode: StudyMode, shuffle: boolean) {
     if (mode === 'cards') {
       go({ screen: 'deck', range, shuffle: shuffle ? newShuffleSeed() : undefined }, 'push');
+    } else if (mode === 'write') {
+      go({ screen: 'write', range, shuffle: shuffle ? newShuffleSeed() : undefined }, 'push');
     } else {
       go(quizRoute(range, mode), 'push');
     }
@@ -142,6 +149,32 @@ export function App(props: AppProps) {
     );
   }
 
+  if (route.screen === 'write') {
+    return (
+      <>
+        <WriteScreen
+          // 범위·시드가 바뀌면(한 판 더 포함) 글자 목록을 새로 만든다.
+          key={`${route.range}:${route.shuffle ?? 0}`}
+          route={route}
+          bookmarks={bookmarks}
+          progress={writingProgress}
+          onPlay={play}
+          onAnswer={(kana, correct) => store.recordAnswer('writing', kana.id, correct, now())}
+          onToggleBookmark={store.toggleBookmark}
+          // 한 판 더는 새로 섞는다(시드가 바뀌어야 목록을 새로 만든다).
+          onRestart={() => go({ ...route, shuffle: newShuffleSeed() }, 'replace')}
+          onAbout={() => go({ screen: 'about' }, 'push')}
+          onBack={() => back({ screen: 'study' })}
+        />
+        {noticeRegion}
+      </>
+    );
+  }
+
+  if (route.screen === 'about') {
+    return <AboutScreen onBack={() => back({ screen: 'chart' })} />;
+  }
+
   return (
     <div className="app aiueo aiueo--tabs">
       <nav className="app__topbar" aria-label="송이랜드">
@@ -156,12 +189,13 @@ export function App(props: AppProps) {
             bookmarks={bookmarks}
             mastery={mastery.reading}
             onSelect={(kana) => openCard(kana, 'seion')}
+            onAbout={() => go({ screen: 'about' }, 'push')}
           />
         )}
         {route.screen === 'study' && (
           <StudyScreen
             bookmarks={bookmarks}
-            progress={progress}
+            progress={settings.studyMode === 'write' ? writingProgress : progress}
             mode={settings.studyMode}
             choices={settings.quizChoices}
             soundSupported={soundSupported}
@@ -177,6 +211,7 @@ export function App(props: AppProps) {
             onSelect={(kana) => openCard(kana, MINE_RANGE_ID)}
             onStart={() => go({ screen: 'deck', range: MINE_RANGE_ID }, 'push')}
             onQuiz={() => go(quizRoute(MINE_RANGE_ID, 'read'), 'push')}
+            onWrite={() => go({ screen: 'write', range: MINE_RANGE_ID }, 'push')}
           />
         )}
       </main>

@@ -14,7 +14,8 @@ import {
  * 학습 기록 저장소. 이 브라우저의 localStorage에 버전 붙은 JSON 하나로 저장하고 서버로 보내지 않는다.
  *
  * - version 1(1단계): 북마크만.
- * - version 2(2단계): 북마크 + 숙련도(읽기·쓰기 따로) + 설정.
+ * - version 2(2단계): 북마크 + 숙련도(읽기·쓰기 따로) + 설정. 3단계는 형식을 바꾸지 않고
+ *   쓰기 숙련도(`mastery.writing`)를 채우고 방식에 `write`를 더했다.
  *
  * 저장 칸 이름(`STORE_KEY`)은 1단계 그대로 두고, 안의 `version`으로 형식을 가린다. 예전 형식은
  * 읽을 때 `migrate`로 올리고, 다음에 저장할 때 새 형식으로 덮어쓴다. 그래서 1단계에서 담은 북마크가
@@ -23,8 +24,10 @@ import {
 export const STORE_KEY = 'songiland:aiueo:v1';
 const PROBE_KEY = 'songiland:aiueo:probe';
 
-/** 학습 탭에서 고른 방식. 카드 넘기기, 문자 보고 발음 고르기, 소리 듣고 문자 고르기. */
-export type StudyMode = 'cards' | 'read' | 'listen';
+/** 학습 탭에서 고른 방식. 카드 넘기기, 문자 보고 발음 고르기, 소리 듣고 문자 고르기, 획순 쓰기. */
+export type StudyMode = 'cards' | 'read' | 'listen' | 'write';
+
+const STUDY_MODES: readonly StudyMode[] = ['cards', 'read', 'listen', 'write'];
 
 /** 문자→발음 퀴즈의 보기 표기. 로마자 글자 또는 표기 없는 소리 버튼. */
 export type ChoiceStyle = 'romaji' | 'sound';
@@ -120,10 +123,9 @@ function parseSettings(value: unknown): Settings {
   }
   const { studyMode, quizChoices } = value;
   return {
-    studyMode:
-      studyMode === 'cards' || studyMode === 'read' || studyMode === 'listen'
-        ? studyMode
-        : DEFAULT_SETTINGS.studyMode,
+    studyMode: STUDY_MODES.includes(studyMode as StudyMode)
+      ? (studyMode as StudyMode)
+      : DEFAULT_SETTINGS.studyMode,
     quizChoices:
       quizChoices === 'romaji' || quizChoices === 'sound'
         ? quizChoices

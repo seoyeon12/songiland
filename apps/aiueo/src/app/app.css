@@ -424,3 +424,12 @@
   justify-content: center;
   gap: 0.5rem;
 }
+
+/* 문자표 아래 정보·출처 링크. 손가락으로 누르기 쉽게 높이를 준다. */
+.aiueo__about-link {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: 0.75rem 0.5rem;
+  color: inherit;
+  font-weight: 600;
+}

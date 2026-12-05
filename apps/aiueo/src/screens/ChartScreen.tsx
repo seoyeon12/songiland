@@ -1,3 +1,4 @@
+import { routeUrl } from '../app/router';
 import { HIRAGANA_SEION, HIRAGANA_SEION_ROWS, type KanaChar } from '../data/kana';
 import { KanaChart } from '../features/chart/KanaChart';
 import { MAX_BOX, masteryLevel, type MasteryMap } from '../progress/mastery';
@@ -7,12 +8,14 @@ export type ChartScreenProps = {
   /** 읽기 숙련도. 칸 색으로 보여 준다(기획서 7장). */
   mastery: MasteryMap;
   onSelect: (kana: KanaChar) => void;
+  /** 정보·출처 화면 열기. */
+  onAbout: () => void;
 };
 
 const LEVELS = Array.from({ length: MAX_BOX }, (_, index) => index + 1);
 
 /** 첫 화면: 히라가나 청음 오십음도. 글자를 누르면 소리가 나고 그 글자 카드가 열린다. */
-export function ChartScreen({ bookmarks, mastery, onSelect }: ChartScreenProps) {
+export function ChartScreen({ bookmarks, mastery, onSelect, onAbout }: ChartScreenProps) {
   const levels = new Map(
     HIRAGANA_SEION.map((kana) => [kana.id, masteryLevel(mastery[kana.id])] as const).filter(
       ([, level]) => level > 0,
@@ -64,6 +67,21 @@ export function ChartScreen({ bookmarks, mastery, onSelect }: ChartScreenProps) 
 
       <p className="aiueo__note">
         발음 표기는 헵번식 로마자예요. 한글은 비슷한 소리를 적은 참고용이에요.
+      </p>
+      <p className="aiueo__note">
+        <a
+          className="aiueo__about-link"
+          href={routeUrl({ screen: 'about' })}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+              return;
+            }
+            event.preventDefault();
+            onAbout();
+          }}
+        >
+          정보·출처
+        </a>
       </p>
     </>
   );

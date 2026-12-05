@@ -274,3 +274,9 @@
   width: 100%;
   margin-top: 0.5rem;
 }
+
+/* 큰 버튼의 기본 최소 폭(12rem)이면 좁은 휴대폰에서 두 개가 한 줄에 들어가지 않는다. */
+.quiz__result-actions .btn {
+  min-width: 0;
+  padding-inline: 0.75rem;
+}
