@@ -40,13 +40,13 @@ describe('routes', () => {
     expect(parseRoute('/cards/mine', '?shuffle=abc')).toEqual({ screen: 'deck', range: 'mine' });
   });
 
-  it('reads a writing session with its seed, and the about page', () => {
-    expect(parseRoute('/write/row-a', '?shuffle=4')).toEqual({
+  it('reads a writing session with its seed, and the about screen', () => {
+    expect(parseRoute('/write/row-ka', '?shuffle=42')).toEqual({
       screen: 'write',
-      range: 'row-a',
-      shuffle: 4,
+      range: 'row-ka',
+      shuffle: 42,
     });
-    expect(parseRoute('/write/mine/', '?shuffle=0')).toEqual({ screen: 'write', range: 'mine' });
+    expect(parseRoute('/write/review/', '')).toEqual({ screen: 'write', range: 'review' });
     expect(parseRoute('/about', '')).toEqual({ screen: 'about' });
   });
 
@@ -65,8 +65,8 @@ describe('routes', () => {
       { screen: 'quiz', range: 'review', mode: 'read', choices: 'romaji' },
       { screen: 'quiz', range: 'mine', mode: 'read', choices: 'sound', shuffle: 3 },
       { screen: 'quiz', range: 'seion', mode: 'listen', choices: 'romaji', shuffle: 12 },
-      { screen: 'write', range: 'row-ka' },
-      { screen: 'write', range: 'weak', shuffle: 5 },
+      { screen: 'write', range: 'weak' },
+      { screen: 'write', range: 'mine', shuffle: 5 },
       { screen: 'about' },
     ];
     for (const route of routes) {

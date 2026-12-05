@@ -61,11 +61,11 @@ export function MineScreen({
             <button type="button" className="btn btn--primary btn--large" onClick={onQuiz}>
               퀴즈 풀기
             </button>
-            <button type="button" className="btn btn--large" onClick={onWrite}>
-              쓰기 연습
-            </button>
             <button type="button" className="btn btn--large" onClick={onStart}>
               카드로 보기
+            </button>
+            <button type="button" className="btn btn--large" onClick={onWrite}>
+              써 보기
             </button>
           </div>
         </>

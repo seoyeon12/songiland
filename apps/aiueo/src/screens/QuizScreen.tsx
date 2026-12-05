@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { QuizRoute } from '../app/router';
 import type { PlayResult } from '../audio/player';
-import { ResultPanel, type Result } from '../components/ResultPanel';
+import { StudyResult, type StudyResultItem } from '../components/StudyResult';
 import type { KanaChar } from '../data/kana';
 import { buildQuiz, type Question } from '../features/quiz/questions';
 import {
@@ -79,7 +79,7 @@ export function QuizScreen({
   const [picked, setPicked] = useState<string | null>(null);
   /** 낸 답. 내면 정답·오답을 보여 주고 "다음"을 기다린다. */
   const [chosen, setChosen] = useState<string | null>(null);
-  const [results, setResults] = useState<Result[]>([]);
+  const [results, setResults] = useState<StudyResultItem[]>([]);
   /** 듣고 고르기에서 이 문제 소리를 들었는가. 듣기 전에는 보기를 누를 수 없다. */
   const [heard, setHeard] = useState(false);
   /** 소리를 낼 수 없다고 확인됐다. 소리 보기는 로마자로, 듣고 고르기는 안내로 바꾼다. */
@@ -303,11 +303,8 @@ export function QuizScreen({
         )}
 
         {done && (
-          <ResultPanel
+          <StudyResult
             results={results}
-            scoreText="맞혔어요"
-            missedTitle="틀린 문자"
-            perfectText="모두 맞혔어요!"
             bookmarks={bookmarks}
             onToggleBookmark={onToggleBookmark}
             onRestart={onRestart}

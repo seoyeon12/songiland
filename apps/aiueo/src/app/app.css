@@ -369,6 +369,17 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* 방식 네 가지. 320px 화면에서는 "보고 고르기"가 한 줄에 들어가도록 두 줄로 나눈다. */
+.segmented--modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 30rem) {
+  .segmented--modes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 .segmented__option {
   position: relative;
   display: flex;
@@ -425,11 +436,90 @@
   gap: 0.5rem;
 }
 
-/* 문자표 아래 정보·출처 링크. 손가락으로 누르기 쉽게 높이를 준다. */
+/* --- 정보·출처 --- */
 .aiueo__about-link {
-  display: inline-block;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
   min-height: 2.75rem;
-  padding: 0.75rem 0.5rem;
-  color: inherit;
-  font-weight: 600;
+  padding-inline: 0.75rem;
+  color: var(--songi-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.aiueo__about-link:focus-visible {
+  outline: none;
+  border-radius: var(--songi-radius-sm);
+  box-shadow: var(--songi-focus);
+}
+
+.about__main {
+  align-items: stretch;
+  gap: 1.25rem;
+}
+
+.about__title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+
+.about__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--songi-border);
+  border-radius: var(--songi-radius);
+  background: var(--songi-surface);
+  font-size: 0.9375rem;
+}
+
+.about__section p {
+  margin: 0;
+}
+
+.about__head {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+
+.about__credit {
+  font-weight: 800;
+}
+
+.about__links {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about__links li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+}
+
+.about__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--songi-accent-text);
+  font-weight: 700;
+}
+
+.about__links a:focus-visible {
+  outline: none;
+  border-radius: var(--songi-radius-sm);
+  box-shadow: var(--songi-focus);
+}
+
+.about__detail {
+  color: var(--songi-text-muted);
+  font-size: 0.8125rem;
 }

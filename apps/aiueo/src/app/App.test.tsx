@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { KanaAudio, PlayResult } from '../audio/player';
 import { HIRAGANA_SEION, type KanaChar } from '../data/kana';
-import { strokesOf } from '../data/strokes';
-import { samplePath, type Point } from '../features/writing/geometry';
+import { STROKE_SOURCE, STROKE_VIEW_BOX, strokesOf } from '../data/strokes';
+import { resample, strokePoints, type Point } from '../features/writing/geometry';
 import { createProgressStore, STORE_KEY } from '../progress/store';
 import { App } from './App';
 
@@ -450,136 +450,412 @@ describe('mastery', () => {
   });
 });
 
-function cleanupAndRender(path: string, now: Date) {
-  cleanup();
-  renderApp(path, undefined, { now });
-}
-
-describe('writing', () => {
-  /** 쓰기 칸이 109×109 픽셀에 놓인 것처럼 해 두면 화면 좌표가 곧 획 좌표다. */
-  function pad() {
-    const svg = screen.getByRole('img', { name: /쓰는 칸/ });
-    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+describe('writing (획순 쓰기)', () => {
+  /** 쓰기 칸이 화면에서 109×109px을 차지한다고 치면 화면 좌표가 곧 획 좌표다. */
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       left: 0,
       top: 0,
-      width: 109,
-      height: 109,
-      right: 109,
-      bottom: 109,
+      right: STROKE_VIEW_BOX,
+      bottom: STROKE_VIEW_BOX,
+      width: STROKE_VIEW_BOX,
+      height: STROKE_VIEW_BOX,
       x: 0,
       y: 0,
       toJSON: () => ({}),
     });
-    return svg;
+  });
+
+  const savedWriting = (writing: Record<string, unknown>, bookmarks: string[] = []) =>
+    window.localStorage.setItem(
+      STORE_KEY,
+      JSON.stringify({ version: 2, bookmarks, mastery: { reading: {}, writing } }),
+    );
+
+  function pad() {
+    return document.querySelector('.pad__svg') as SVGSVGElement;
   }
 
-  function draw(points: Point[]) {
-    const svg = pad();
-    const [first, ...rest] = points;
-    const at = (point: Point) => ({ clientX: point.x, clientY: point.y, pointerId: 1, isPrimary: true });
-    fireEvent.pointerDown(svg, at(first as Point));
+  function writingKana(): KanaChar {
+    return kanaByChar(document.querySelector('.write__kana')?.textContent);
+  }
+
+  /** 손가락으로 점들을 따라 긋는다. */
+  function draw(points: readonly Point[]) {
+    const [first, ...rest] = points as [Point, ...Point[]];
+    const last = rest.at(-1) ?? first;
+    fireEvent.pointerDown(pad(), { pointerId: 1, pointerType: 'touch', clientX: first.x, clientY: first.y });
     for (const point of rest) {
-      fireEvent.pointerMove(svg, at(point));
+      fireEvent.pointerMove(pad(), { pointerId: 1, pointerType: 'touch', clientX: point.x, clientY: point.y });
     }
-    fireEvent.pointerUp(svg, at(points.at(-1) as Point));
+    fireEvent.pointerUp(pad(), { pointerId: 1, pointerType: 'touch', clientX: last.x, clientY: last.y });
   }
 
-  function writeAll(char: string) {
-    for (const path of strokesOf({ char })) {
-      draw(samplePath(path));
-    }
+  function strokeOf(kana: KanaChar, index: number): Point[] {
+    return resample(strokePoints(strokesOf(kana)[index] as string), 20);
   }
 
-  function message() {
-    return document.querySelector('.write__message') as HTMLElement;
+  /** 지금 단계의 획을 모두 순서대로 맞게 쓴다. */
+  function writeAll(kana: KanaChar) {
+    strokesOf(kana).forEach((_, index) => draw(strokeOf(kana, index)));
   }
 
-  it('walks one character through watch, trace and free writing and records only writing', () => {
-    const { store } = renderApp('/study');
+  function steps() {
+    return within(screen.getByRole('list', { name: '연습 단계' })).getAllByRole('listitem');
+  }
+
+  it('takes each new character through 보기 → 따라 쓰기 → 혼자 쓰기 and records writing mastery', () => {
+    const { store, played } = renderApp('/study');
     fireEvent.click(screen.getByRole('radio', { name: /쓰기/ }));
-    fireEvent.click(screen.getByRole('button', { name: /あ행/ }));
-    expect(window.location.pathname).toBe('/write/row-a');
+    expect(store.settings().studyMode).toBe('write');
+    fireEvent.click(screen.getByRole('button', { name: /か행/ }));
+    expect(window.location.pathname).toBe('/write/row-ka');
+    expect(window.location.search).toMatch(/^\?shuffle=\d+$/);
     expect(screen.getByText('1 / 5')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'あ 획순, 3획' })).toBeVisible();
+    // 화면이 뜰 때는 조용하다.
+    expect(played).toEqual([]);
 
-    fireEvent.click(screen.getByRole('button', { name: '따라 쓰기 →' }));
-    const [first, second] = strokesOf({ char: 'あ' }).map((path) => samplePath(path));
-    // 2번 획을 먼저 그으면 순서를 알려 주고, 같은 획을 두 번 틀리면 힌트를 그린다.
-    draw(second as Point[]);
-    expect(message()).toHaveTextContent('획 순서가 달라요');
-    draw([...(first as Point[])].reverse());
-    expect(message()).toHaveTextContent('방향이 반대예요');
-    expect(message()).toHaveTextContent('힌트를 보고');
-    expect(document.querySelector('.stroke-hint')).not.toBeNull();
-    writeAll('あ');
-    expect(message()).toHaveTextContent('다 썼어요');
-    expect(store.mastery().writing).toEqual({});
+    const written: string[] = [];
+    for (let step = 0; step < 5; step += 1) {
+      const kana = writingKana();
+      const count = strokesOf(kana).length;
+      written.push(kana.char);
 
-    fireEvent.click(screen.getByRole('button', { name: '혼자 쓰기 →' }));
-    expect(document.querySelector('.stroke-guide')).toBeNull();
-    writeAll('あ');
-    expect(message()).toHaveTextContent('실수 없이');
-    expect(store.mastery().writing['hiragana-a']).toMatchObject({ box: 2, recent: [1] });
+      // ① 획순 보기: 획마다 번호가 붙고, 아직 쓸 수 없다.
+      expect(steps().map((item) => item.textContent)).toEqual(['1. 획순 보기', '2. 따라 쓰기', '3. 혼자 쓰기']);
+      expect(steps()[0]).toHaveAttribute('aria-current', 'step');
+      expect(pad()).toHaveAttribute('data-writable', 'false');
+      expect(pad().querySelectorAll('.pad__model .pad__draw')).toHaveLength(count);
+      expect(pad().querySelectorAll('.pad__model .pad__number')).toHaveLength(count);
+      fireEvent.click(screen.getByRole('button', { name: '따라 쓰기' }));
+
+      // ② 흐린 안내선 위에 따라 쓴다.
+      expect(steps()[1]).toHaveAttribute('aria-current', 'step');
+      expect(pad().querySelectorAll('.pad__guide path')).toHaveLength(count);
+      writeAll(kana);
+      expect(pad().querySelectorAll('.pad__inks polyline')).toHaveLength(count);
+      expect(live()).toHaveTextContent(`${kana.char} 다 썼어요. 이제 안내선 없이 써 봐요.`);
+      // 따라 쓰기는 숙련도에 넣지 않는다.
+      expect(store.mastery().writing[kana.id]).toBeUndefined();
+      fireEvent.click(screen.getByRole('button', { name: '안내선 없이 쓰기' }));
+
+      // ③ 안내선 없이 쓴다.
+      expect(steps()[2]).toHaveAttribute('aria-current', 'step');
+      expect(pad().querySelector('.pad__guide')).toBeNull();
+      expect(pad().querySelectorAll('.pad__inks polyline')).toHaveLength(0);
+      for (let index = 0; index < count; index += 1) {
+        draw(strokeOf(kana, index));
+        if (index < count - 1) {
+          expect(live()).toHaveTextContent(`${index + 1}획째 맞았어요.`);
+        }
+      }
+      expect(live()).toHaveTextContent(`잘 썼어요! ${kana.char}, ${kana.romaji}`);
+      // 다 쓰면 본보기를 겹쳐 보여 주고 더 쓸 수 없다.
+      expect(pad().querySelectorAll('.pad__compare path')).toHaveLength(count);
+      expect(pad()).toHaveAttribute('data-writable', 'false');
+      expect(store.mastery().writing[kana.id]).toEqual({ box: 2, due: '2026-11-29', recent: [1] });
+
+      fireEvent.click(screen.getByRole('button', { name: step < 4 ? '다음 문자' : '결과 보기' }));
+      if (step < 4) {
+        // 다음 문자의 소리는 그 버튼을 누른 처리 안에서 낸다.
+        expect(played.at(-1)).toBe(writingKana().char);
+      }
+    }
+    expect(played).toHaveLength(4);
+    expect([...written].sort()).toEqual(['か', 'き', 'く', 'け', 'こ'].sort());
+    expect(screen.getByRole('heading', { name: '결과' })).toBeVisible();
+    expect(document.querySelector('.quiz__score')).toHaveTextContent('5 / 5 힌트 없이 썼어요');
+    expect(screen.getByText('모두 힌트 없이 썼어요! 🎉')).toBeVisible();
+    // 쓰기는 읽기 숙련도를 건드리지 않는다.
     expect(store.mastery().reading).toEqual({});
 
-    // 다시 써도 숙련도에는 한 번만 남는다.
-    fireEvent.click(screen.getByRole('button', { name: '다시 쓰기' }));
-    writeAll('あ');
-    expect(store.mastery().writing['hiragana-a']?.recent).toEqual([1]);
-
-    fireEvent.click(screen.getByRole('button', { name: '다음 글자' }));
-    expect(screen.getByText('2 / 5')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'い 획순, 2획' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '한 판 더' }));
+    expect(window.location.pathname).toBe('/write/row-ka');
+    expect(screen.getByText('1 / 5')).toBeInTheDocument();
   });
 
-  it('counts a miss in free writing and offers the character on the result screen', () => {
-    const { store } = renderApp('/write/mine');
-    expect(screen.getByText(/담은 문자가 없어요/)).toBeVisible();
-    cleanup();
-    store.toggleBookmark('hiragana-ku');
-    renderApp('/write/mine');
-    fireEvent.click(screen.getByRole('radio', { name: '③ 혼자 쓰기' }));
-    draw([{ x: 90, y: 90 }, { x: 95, y: 95 }]);
-    expect(message()).toHaveTextContent('시작 위치가 달라요');
-    writeAll('く');
+  it('redoes only the missed stroke, hints after two misses and records the character as missed', () => {
+    savedWriting({}, ['hiragana-ko']);
+    const { store } = renderApp('/write/mine?shuffle=1');
+    const kana = kanaByChar('こ');
+    fireEvent.click(screen.getByRole('button', { name: '따라 쓰기' }));
+    writeAll(kana);
+    fireEvent.click(screen.getByRole('button', { name: '안내선 없이 쓰기' }));
+
+    draw(strokeOf(kana, 0));
+    expect(live()).toHaveTextContent('1획째 맞았어요.');
+
+    // 둘째 획을 거꾸로 쓴다. 한 번 틀리면 힌트 없이 그 획만 다시.
+    draw(strokeOf(kana, 1).reverse());
+    expect(live()).toHaveTextContent('다시 써 봐요. 쓰는 방향이 달라요.');
+    expect(pad().querySelectorAll('.pad__inks polyline')).toHaveLength(1);
+    expect(pad().querySelector('.pad__rejected')).not.toBeNull();
+    expect(pad().querySelector('.pad__hint')).toBeNull();
+    expect(screen.queryByRole('button', { name: '이 획 넘어가기' })).toBeNull();
+
+    // 같은 획을 두 번 틀리면 그 획의 힌트가 나온다.
+    draw(strokeOf(kana, 1).map((point) => ({ x: point.x, y: point.y - 50 })));
+    expect(live()).toHaveTextContent('다시 써 봐요. 시작하는 자리가 달라요. 힌트를 따라 써요.');
+    expect(pad().querySelector('.pad__hint')).toHaveAttribute('data-hint-stroke', '2');
+    expect(pad().querySelector('.pad__hint path')).toHaveAttribute('d', strokesOf(kana)[1]);
+    expect(store.mastery().writing[kana.id]).toBeUndefined();
+
+    draw(strokeOf(kana, 1));
+    expect(live()).toHaveTextContent('힌트를 본 문자는 복습할 문자에 넣어 둘게요.');
+    expect(pad().querySelector('.pad__hint')).toBeNull();
+    expect(store.mastery().writing[kana.id]).toEqual({ box: 1, due: '2026-11-28', recent: [0] });
+
     fireEvent.click(screen.getByRole('button', { name: '결과 보기' }));
-    expect(document.querySelector('.quiz__score')).toHaveTextContent('0 / 1 실수 없이 썼어요');
-    expect(screen.getByRole('list', { name: '다시 써 볼 문자' })).toHaveTextContent('く');
+    expect(document.querySelector('.quiz__score')).toHaveTextContent('0 / 1 힌트 없이 썼어요');
+    const hard = within(screen.getByRole('list', { name: '어려웠던 문자' })).getAllByRole('button');
+    expect(hard).toHaveLength(1);
+    // 이미 담아 둔 문자라 더 담을 것이 없다.
+    expect(hard[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '★ 모두 담았어요' })).toBeDisabled();
   });
 
-  it('counts 복습할 문자 by writing mastery on the 쓰기 mode', () => {
+  it('says the order is wrong when a later stroke comes first', () => {
+    savedWriting({}, ['hiragana-ko']);
+    renderApp('/write/mine?shuffle=1');
+    const kana = kanaByChar('こ');
+    fireEvent.click(screen.getByRole('button', { name: '따라 쓰기' }));
+    draw(strokeOf(kana, 1));
+    expect(live()).toHaveTextContent('다시 써 봐요. 획 순서가 달라요. 뒤에 쓸 획을 먼저 썼어요.');
+    expect(pad().querySelectorAll('.pad__inks polyline')).toHaveLength(0);
+  });
+
+  it('links the stroke data credit under the writing pad to 정보·출처', () => {
+    renderApp('/write/row-a?shuffle=1');
+    fireEvent.click(screen.getByRole('link', { name: /KanjiVG/ }));
+    expect(window.location.pathname).toBe('/about');
+    expect(screen.getByRole('heading', { name: '정보·출처' })).toBeVisible();
+  });
+
+  it('forgives one miss on a stroke', () => {
+    savedWriting({ 'hiragana-ko': { box: 3, due: '2026-11-28', recent: [1, 1] } }, ['hiragana-ko']);
+    const { store } = renderApp('/write/mine?shuffle=1');
+    const kana = kanaByChar('こ');
+    draw(strokeOf(kana, 0).reverse());
+    draw(strokeOf(kana, 0));
+    draw(strokeOf(kana, 1).reverse());
+    draw(strokeOf(kana, 1));
+    expect(live()).toHaveTextContent('잘 썼어요! こ, ko');
+    expect(store.mastery().writing[kana.id]).toMatchObject({ box: 4, recent: [1, 1, 1] });
+  });
+
+  it('starts without the guide once a character reaches writing level 3', () => {
+    savedWriting({ 'hiragana-shi': { box: 3, due: '2026-11-28', recent: [1, 1] } }, ['hiragana-shi']);
+    renderApp('/write/mine?shuffle=1');
+    expect(steps().map((item) => item.textContent)).toEqual(['혼자 쓰기']);
+    expect(screen.queryByRole('button', { name: '따라 쓰기' })).toBeNull();
+    expect(pad()).toHaveAttribute('data-writable', 'true');
+    expect(pad().querySelector('.pad__guide')).toBeNull();
+    expect(pad().querySelector('.pad__model')).toBeNull();
+  });
+
+  it('counts a hint the learner asks for, and lets a stuck learner skip the stroke', () => {
+    savedWriting({ 'hiragana-shi': { box: 4, due: '2026-11-28', recent: [1] } }, ['hiragana-shi']);
+    const { store } = renderApp('/write/mine?shuffle=1');
+    const kana = kanaByChar('し');
+    fireEvent.click(screen.getByRole('button', { name: '힌트 보기' }));
+    expect(pad().querySelector('.pad__hint')).toHaveAttribute('data-hint-stroke', '1');
+    expect(live()).toHaveTextContent('1획째 힌트예요. 따라 써요.');
+    expect(screen.queryByRole('button', { name: '이 획 넘어가기' })).toBeNull();
+
+    draw(strokeOf(kana, 0).reverse());
+    draw(strokeOf(kana, 0).reverse());
+    fireEvent.click(screen.getByRole('button', { name: '이 획 넘어가기' }));
+    expect(pad().querySelectorAll('.pad__inks polyline')).toHaveLength(1);
+    expect(store.mastery().writing[kana.id]).toMatchObject({ box: 1, recent: [1, 0] });
+    expect(screen.getByRole('button', { name: '결과 보기' })).toBeVisible();
+  });
+
+  it('does not count a tap as a stroke, and ignores a second finger', () => {
+    savedWriting({ 'hiragana-shi': { box: 3, due: '2026-11-28', recent: [1] } }, ['hiragana-shi']);
+    renderApp('/write/mine?shuffle=1');
+    const kana = kanaByChar('し');
+    const before = live().textContent;
+    draw([{ x: 50, y: 50 }, { x: 50.5, y: 50.5 }]);
+    expect(live()).toHaveTextContent(before ?? '');
+    expect(pad().querySelector('.pad__rejected')).toBeNull();
+
+    const [first, ...rest] = strokeOf(kana, 0) as [Point, ...Point[]];
+    fireEvent.pointerDown(pad(), { pointerId: 1, pointerType: 'touch', clientX: first.x, clientY: first.y });
+    // 쓰는 도중에 닿은 다른 손가락은 획에 섞이지 않는다.
+    fireEvent.pointerDown(pad(), { pointerId: 2, pointerType: 'touch', clientX: 5, clientY: 5 });
+    fireEvent.pointerMove(pad(), { pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 5 });
+    for (const point of rest) {
+      fireEvent.pointerMove(pad(), { pointerId: 1, pointerType: 'touch', clientX: point.x, clientY: point.y });
+    }
+    expect(pad().querySelector('.pad__live')).not.toBeNull();
+    fireEvent.pointerUp(pad(), { pointerId: 2, pointerType: 'touch', clientX: 100, clientY: 5 });
+    fireEvent.pointerUp(pad(), { pointerId: 1, pointerType: 'touch' });
+    expect(live()).toHaveTextContent('잘 썼어요! し, shi');
+    expect(pad().querySelector('.pad__live')).toBeNull();
+  });
+
+  it('drops a stroke the browser cancels', () => {
+    savedWriting({ 'hiragana-shi': { box: 3, due: '2026-11-28', recent: [1] } }, ['hiragana-shi']);
+    const { store } = renderApp('/write/mine?shuffle=1');
+    const points = strokeOf(kanaByChar('し'), 0).reverse();
+    fireEvent.pointerDown(pad(), { pointerId: 1, pointerType: 'touch', clientX: points[0]?.x, clientY: points[0]?.y });
+    fireEvent.pointerMove(pad(), { pointerId: 1, pointerType: 'touch', clientX: points[9]?.x, clientY: points[9]?.y });
+    fireEvent.pointerCancel(pad(), { pointerId: 1, pointerType: 'touch' });
+    expect(pad().querySelector('.pad__live')).toBeNull();
+    expect(pad().querySelector('.pad__rejected')).toBeNull();
+    expect(store.mastery().writing['hiragana-shi']).toMatchObject({ box: 3 });
+  });
+
+  it('plays the character from the 🔊 button', () => {
+    savedWriting({}, ['hiragana-shi']);
+    const { played } = renderApp('/write/mine?shuffle=1');
+    fireEvent.click(screen.getByRole('button', { name: 'し 듣기' }));
+    expect(played).toEqual(['し']);
+  });
+
+  it('shows stroke numbers instead of the animation when motion is reduced', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    savedWriting({}, ['hiragana-ko']);
+    renderApp('/write/mine?shuffle=1');
+    expect(document.querySelector('.pad')).toHaveClass('pad--still');
+    expect(pad().querySelectorAll('.pad__number')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /다시 보기/ })).toBeNull();
+    expect(live()).toHaveTextContent('획 번호 순서대로');
+    vi.unstubAllGlobals();
+  });
+
+  it('replays the stroke order animation on 다시 보기', () => {
+    savedWriting({}, ['hiragana-ko']);
+    renderApp('/write/mine?shuffle=1');
+    expect(document.querySelector('.pad')).not.toHaveClass('pad--still');
+    const first = pad().querySelector('.pad__model');
+    fireEvent.click(screen.getByRole('button', { name: /다시 보기/ }));
+    expect(pad().querySelector('.pad__model')).not.toBe(first);
+  });
+
+  it('caps the whole chart at ten characters', () => {
+    renderApp('/write/seion?shuffle=5');
+    expect(screen.getByText('1 / 10')).toBeInTheDocument();
+  });
+
+  it('picks 복습할 문자 and 약한 문자 from writing mastery in 쓰기', () => {
     window.localStorage.setItem(
       STORE_KEY,
       JSON.stringify({
         version: 2,
         bookmarks: [],
         mastery: {
-          reading: {},
-          writing: { 'hiragana-ne': { box: 1, due: '2026-11-28', recent: [0] } },
+          reading: { 'hiragana-ro': { box: 1, due: '2026-11-28', recent: [0] } },
+          writing: {
+            'hiragana-ka': { box: 2, due: '2026-11-28', recent: [1] },
+            'hiragana-ki': { box: 1, due: '2026-11-28', recent: [0] },
+          },
         },
-        settings: { studyMode: 'write', quizChoices: 'romaji' },
       }),
     );
     renderApp('/study');
-    expect(screen.getByRole('radio', { name: /쓰기/ })).toBeChecked();
+    // 카드·퀴즈는 읽기 숙련도를 본다.
     expect(screen.getByRole('button', { name: /복습할 문자/ })).toHaveTextContent('1자');
-    fireEvent.click(screen.getByRole('radio', { name: /보고 고르기/ }));
-    expect(screen.getByRole('button', { name: /복습할 문자/ })).toHaveTextContent('오늘은 없어요');
+    fireEvent.click(screen.getByRole('radio', { name: /쓰기/ }));
+    expect(screen.getByRole('button', { name: /복습할 문자/ })).toHaveTextContent('2자');
+    expect(screen.getByRole('button', { name: /약한 문자/ })).toHaveTextContent('1자');
+    expect(screen.getByRole('button', { name: /청음 전체/ })).toHaveTextContent('46자 중 10자');
+
+    fireEvent.click(screen.getByRole('button', { name: /약한 문자/ }));
+    expect(window.location.pathname).toBe('/write/weak');
+    expect(writingKana().char).toBe('き');
+    expect(screen.getByText('1 / 1')).toBeInTheDocument();
   });
 
-  it('credits KanjiVG on the 정보·출처 page', () => {
-    renderApp('/write/row-a');
-    fireEvent.click(screen.getByRole('link', { name: /KanjiVG/ }));
+  it('writes the bookmarked characters from 내 문자', () => {
+    savedWriting({}, ['hiragana-nu']);
+    renderApp('/mine');
+    fireEvent.click(screen.getByRole('button', { name: '써 보기' }));
+    expect(window.location.pathname).toBe('/write/mine');
+    expect(writingKana().char).toBe('ぬ');
+  });
+
+  it('explains an empty or unknown range and goes back to the study tab', () => {
+    renderApp('/write/review');
+    expect(screen.getByText('오늘 다시 쓸 문자가 없어요.')).toBeVisible();
+    cleanup();
+    renderApp('/write/nowhere');
+    expect(screen.getByText('없는 학습 범위예요.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '돌아가기' }));
+    expect(window.location.pathname).toBe('/study');
+  });
+});
+
+describe('chart mastery toggle', () => {
+  it('switches the chart colours between reading and writing levels', () => {
+    window.localStorage.setItem(
+      STORE_KEY,
+      JSON.stringify({
+        version: 2,
+        bookmarks: [],
+        mastery: {
+          reading: { 'hiragana-ka': { box: 3, due: '2026-12-01', recent: [1] } },
+          writing: { 'hiragana-ki': { box: 2, due: '2026-11-29', recent: [1] } },
+        },
+      }),
+    );
+    renderApp('/');
+    const cell = (id: string) => document.querySelector(`[data-kana-id="${id}"]`) as HTMLElement;
+    expect(screen.getByRole('radio', { name: '읽기' })).toBeChecked();
+    expect(cell('hiragana-ka')).toHaveAttribute('data-level', '3');
+    expect(cell('hiragana-ki')).not.toHaveAttribute('data-level');
+
+    fireEvent.click(screen.getByRole('radio', { name: '쓰기' }));
+    expect(cell('hiragana-ka')).not.toHaveAttribute('data-level');
+    expect(cell('hiragana-ki')).toHaveAttribute('data-level', '2');
+
+    // 다른 탭에 다녀와도 고른 쪽이 그대로다.
+    fireEvent.click(screen.getByRole('link', { name: '학습' }));
+    fireEvent.click(screen.getByRole('link', { name: '문자표' }));
+    expect(screen.getByRole('radio', { name: '쓰기' })).toBeChecked();
+  });
+});
+
+describe('정보·출처', () => {
+  it('credits the stroke data with links to KanjiVG and its licence', () => {
+    renderApp('/');
+    fireEvent.click(screen.getByRole('link', { name: '정보·출처' }));
     expect(window.location.pathname).toBe('/about');
-    expect(screen.getByRole('heading', { name: '정보·출처' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: '정보·출처' })).toBeVisible();
+    expect(
+      screen.getByText(`획순 데이터: ${STROKE_SOURCE.name} © ${STROKE_SOURCE.author}`),
+    ).toBeVisible();
+    expect(screen.getByText('획순 데이터: KanjiVG © Ulrich Apel')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'KanjiVG 누리집' })).toHaveAttribute(
+      'href',
+      'http://kanjivg.tagaini.net',
+    );
     expect(screen.getByRole('link', { name: 'CC BY-SA 3.0' })).toHaveAttribute(
       'href',
       'https://creativecommons.org/licenses/by-sa/3.0/',
     );
-    expect(screen.getByText(/Ulrich Apel/)).toBeVisible();
+    expect(screen.getByText(/기준 배포본 r20260714/)).toBeVisible();
+    // 원 저작자가 이 앱을 보증하는 것처럼 읽히지 않게, 관계가 없음을 밝힌다.
+    expect(screen.getByText(/이 앱과 관계가 없고, 이 앱을 보증하지 않아요/)).toBeVisible();
+  });
+
+  it('is reachable from every tab and goes back to the chart when opened directly', () => {
+    renderApp('/mine');
+    expect(screen.getByRole('link', { name: '정보·출처' })).toHaveAttribute('href', '/about');
     cleanup();
-    renderApp('/');
-    fireEvent.click(screen.getByRole('link', { name: '정보·출처' }));
-    expect(window.location.pathname).toBe('/about');
+    renderApp('/about');
+    fireEvent.click(screen.getByRole('button', { name: /돌아가기/ }));
+    expect(window.location.pathname).toBe('/');
+    expect(screen.getByRole('heading', { level: 1, name: '아이우에오' })).toBeVisible();
   });
 });
+
+function cleanupAndRender(path: string, now: Date) {
+  cleanup();
+  renderApp(path, undefined, { now });
+}

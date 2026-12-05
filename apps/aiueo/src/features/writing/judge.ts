@@ -1,115 +1,120 @@
-import { distance, polylineLength, resample, samplePath, type Point } from './geometry';
+import {
+  distance,
+  distanceToPolyline,
+  polylineLength,
+  resample,
+  strokePoints,
+  type Point,
+} from './geometry';
 
 /**
- * 획 판정(기획서 6.2). 글씨 모양을 정밀하게 채점하지 않고, 순서와 방향을 익혔는지만 느슨하게 본다.
- * 허용 오차는 109×109 상자 기준이며, 실제 손가락 입력으로 조정할 수 있게 여기에 모아 둔다(13장).
+ * 획 판정(기획서 6.2). 획마다 느슨하게 본다. 목표는 순서와 방향이고, 글씨 모양은 정밀하게 채점하지 않는다.
+ *
+ * 허용치는 109칸 좌표 기준이다. 320px 휴대폰에서 쓰기 칸은 약 288px이라 1칸이 약 2.6px이고,
+ * 손가락 끝 폭(약 50px)이 19칸쯤이다. 2026-11-30 개발자 결정으로 "느슨"에서 시작하고, 실제
+ * 손가락으로 써 보며 이 상수만 조정한다(기획서 13장).
+ *
+ * 한 문자 안에서 가장 가까운 두 획(き·ま의 가로획)이 19칸 떨어져 있다. 경로 거리 허용치가 그보다
+ * 작아야 순서를 바꿔 쓴 획이 그대로는 통과하지 않는다.
  */
-export const TOLERANCE = {
-  /** 시작점이 이만큼 안에 있어야 한다(상자 폭의 약 18%). */
-  start: 20,
-  /** 끝점이 이만큼 안에 있어야 한다. */
-  end: 24,
-  /** 같은 간격으로 찍은 점끼리의 평균 거리. 진행 방향과 대강의 모양을 함께 본다. */
-  mean: 15,
-  /** 그은 길이가 원래 획 길이의 이 비율보다 짧으면 "짧아요". */
-  minLengthRatio: 0.35,
-  /**
-   * 시작점→끝점 거리가 이보다 긴 획은 그은 방향이 원래 방向과 90도 넘게 어긋나면 틀린다.
-   * 짧은 획은 시작·끝 허용 범위가 획보다 커서, 이 검사가 없으면 거꾸로 그어도 맞는다.
-   */
-  directionChord: 12,
+export const JUDGE = {
+  /** 시작점이 기준 획의 시작점에서 이 안에 있어야 한다(≈58px). */
+  startTolerance: 22,
+  /** 끝점은 삐침·날림으로 더 흔들리므로 조금 더 봐준다(≈74px). */
+  endTolerance: 28,
+  /** 쓴 획과 기준 획 사이의 평균 거리(≈37px). */
+  pathTolerance: 14,
+  /** 쓴 획의 길이는 기준 획의 이 배수 안이어야 한다. 점만 찍거나 한참 더 긋는 것을 거른다. */
+  minLengthRatio: 0.4,
+  maxLengthRatio: 2.5,
+  /** 비교할 때 두 획을 이만큼의 점으로 고르게 다시 찍는다. */
+  samples: 33,
 } as const;
 
-/** 비교할 때 획마다 다시 찍는 점 수. */
-const SAMPLES = 24;
+/** 이보다 짧게 움직인 입력은 획이 아니라 실수로 닿은 것으로 보고 판정하지 않는다. */
+export const MIN_STROKE_LENGTH = 3;
 
-export type StrokeMiss = 'order' | 'reversed' | 'start' | 'short' | 'end' | 'shape';
+/** `order`는 지금 획 대신 뒤에 쓸 획을 먼저 쓴 경우다(`judgeStrokeInOrder`만 돌려준다). */
+export type StrokeFault = 'order' | 'short' | 'long' | 'direction' | 'start' | 'end' | 'path';
 
-export type StrokeVerdict = { ok: true } | { ok: false; miss: StrokeMiss };
+export type StrokeVerdict = { ok: true } | { ok: false; fault: StrokeFault };
 
-/** 판정에 쓰려고 미리 계산해 둔 획. */
-export type PreparedStroke = { points: Point[]; length: number };
-
-export function prepareStrokes(paths: readonly string[]): PreparedStroke[] {
-  return paths.map((path) => {
-    const points = samplePath(path);
-    return { points: resample(points, SAMPLES), length: polylineLength(points) };
-  });
-}
-
-function meanDistance(a: readonly Point[], b: readonly Point[]): number {
+function pairedDistance(a: readonly Point[], b: readonly Point[]): number {
   let total = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    total += distance(a[i] as Point, b[i] as Point);
+  for (let index = 0; index < a.length; index += 1) {
+    total += distance(a[index] as Point, b[index] as Point);
   }
   return total / a.length;
 }
 
-function sameDirection(drawn: readonly Point[], target: readonly Point[]): boolean {
-  const t0 = target[0] as Point;
-  const t1 = target[target.length - 1] as Point;
-  if (distance(t0, t1) < TOLERANCE.directionChord) {
-    return true;
+function meanDistanceTo(points: readonly Point[], line: readonly Point[]): number {
+  let total = 0;
+  for (const point of points) {
+    total += distanceToPolyline(point, line);
   }
-  const d0 = drawn[0] as Point;
-  const d1 = drawn[drawn.length - 1] as Point;
-  return (d1.x - d0.x) * (t1.x - t0.x) + (d1.y - d0.y) * (t1.y - t0.y) > 0;
-}
-
-function fits(drawn: readonly Point[], target: readonly Point[]): boolean {
-  return (
-    sameDirection(drawn, target) &&
-    distance(drawn[0] as Point, target[0] as Point) <= TOLERANCE.start &&
-    distance(drawn[drawn.length - 1] as Point, target[target.length - 1] as Point) <=
-      TOLERANCE.end &&
-    meanDistance(drawn, target) <= TOLERANCE.mean
-  );
+  return total / points.length;
 }
 
 /**
- * `index`번째(0부터) 획으로 그은 선을 판정한다. 틀리면 가장 도움이 되는 이유 하나를 돌려준다.
- * 반대로 그었는지, 다른(뒤) 획을 먼저 그었는지를 먼저 보고, 그다음 시작점·길이·끝점·모양 순이다.
+ * 쓴 획(`drawn`, 109칸 좌표의 점 목록)을 기준 획(`reference`, 쓰는 방향대로)과 견준다.
+ * 틀리면 가장 먼저 걸린 까닭 하나를 돌려준다. 보는 순서는 길이 → 방향 → 시작점 → 끝점 → 경로다.
+ * 방향을 자리보다 먼저 봐야 거꾸로 쓴 획에 "방향이 달라요"라고 알려 줄 수 있다.
  */
-export function judgeStroke(
-  drawn: readonly Point[],
-  strokes: readonly PreparedStroke[],
-  index: number,
-): StrokeVerdict {
-  const expected = strokes[index];
-  if (!expected || drawn.length === 0) {
-    return { ok: false, miss: 'shape' };
+export function judgeStroke(drawn: readonly Point[], reference: readonly Point[]): StrokeVerdict {
+  const drawnLength = polylineLength(drawn);
+  const referenceLength = polylineLength(reference);
+  if (drawn.length < 2 || drawnLength < referenceLength * JUDGE.minLengthRatio) {
+    return { ok: false, fault: 'short' };
   }
-  const line = resample(drawn, SAMPLES);
-  const target = expected.points;
-  const longEnough = polylineLength(drawn) >= expected.length * TOLERANCE.minLengthRatio;
+  if (drawnLength > referenceLength * JUDGE.maxLengthRatio) {
+    return { ok: false, fault: 'long' };
+  }
 
-  if (longEnough && fits(line, target)) {
-    return { ok: true };
+  const mine = resample(drawn, JUDGE.samples);
+  const model = resample(reference, JUDGE.samples);
+
+  // 진행 방향: 같은 비율 지점끼리 댔을 때, 바로 댄 쪽이 거꾸로 댄 쪽보다 기준에 가까워야 한다.
+  // 고리나 꺾임이 있는 획도 한 가지 방법으로 볼 수 있고, 끝의 삐침을 빼먹어도 흔들리지 않는다.
+  if (pairedDistance(mine, model) > pairedDistance([...mine].reverse(), model)) {
+    return { ok: false, fault: 'direction' };
   }
-  if (fits(line, [...target].reverse())) {
-    return { ok: false, miss: 'reversed' };
+  if (distance(mine[0] as Point, model[0] as Point) > JUDGE.startTolerance) {
+    return { ok: false, fault: 'start' };
   }
-  if (strokes.slice(index + 1).some((later) => fits(line, later.points))) {
-    return { ok: false, miss: 'order' };
+  if (distance(mine.at(-1) as Point, model.at(-1) as Point) > JUDGE.endTolerance) {
+    return { ok: false, fault: 'end' };
   }
-  if (distance(line[0] as Point, target[0] as Point) > TOLERANCE.start) {
-    return { ok: false, miss: 'start' };
+  // 경로와의 평균 거리: 쓴 획이 기준에서 벗어났는지와, 기준의 일부를 건너뛰었는지를 함께 본다.
+  // 가장 가까운 점까지의 거리라서 쓰는 속도가 고르지 않아도 달라지지 않는다.
+  const off = Math.max(meanDistanceTo(mine, model), meanDistanceTo(model, mine));
+  if (off > JUDGE.pathTolerance) {
+    return { ok: false, fault: 'path' };
   }
-  if (!longEnough) {
-    return { ok: false, miss: 'short' };
-  }
-  if (distance(line[line.length - 1] as Point, target[target.length - 1] as Point) > TOLERANCE.end) {
-    return { ok: false, miss: 'end' };
-  }
-  return { ok: false, miss: 'shape' };
+  return { ok: true };
 }
 
-/** 틀린 이유를 학습자에게 보여 줄 말. */
-export const MISS_TEXT: Record<StrokeMiss, string> = {
-  order: '획 순서가 달라요. 다른 획을 먼저 써요.',
-  reversed: '방향이 반대예요. 시작점에서부터 그어요.',
-  start: '시작 위치가 달라요.',
-  short: '조금 더 길게 그어요.',
-  end: '끝나는 위치가 달라요.',
-  shape: '모양이 조금 달라요. 한 번 더!',
-};
+/** 쓴 획을 획 경로(SVG `d`)와 견준다. */
+export function judgeStrokePath(drawn: readonly Point[], path: string): StrokeVerdict {
+  return judgeStroke(drawn, strokePoints(path));
+}
+
+/**
+ * 한 문자의 `index`번째 획(0부터)으로 쓴 획을 판정한다. 틀렸는데 뒤에 쓸 획과는 맞으면 `order`로 알려 준다.
+ * 순서를 익히는 것이 쓰기의 목표라서 "자리가 달라요"보다 "순서가 달라요"가 더 쓸모 있다.
+ */
+export function judgeStrokeInOrder(
+  drawn: readonly Point[],
+  paths: readonly string[],
+  index: number,
+): StrokeVerdict {
+  const path = paths[index];
+  if (path === undefined) {
+    return { ok: false, fault: 'path' };
+  }
+  const verdict = judgeStrokePath(drawn, path);
+  if (verdict.ok) {
+    return verdict;
+  }
+  const later = paths.slice(index + 1).some((next) => judgeStrokePath(drawn, next).ok);
+  return later ? { ok: false, fault: 'order' } : verdict;
+}

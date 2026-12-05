@@ -117,8 +117,66 @@
   line-height: 1;
 }
 
+/* 칸 색으로 볼 숙련도(읽기·쓰기)를 고르는 전환. 누르는 자리는 44px 이상. */
+.chart-skill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0.25rem;
+  border: 0;
+}
+
+.chart-skill__legend {
+  float: left;
+  padding: 0;
+  color: var(--songi-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.chart-skill__options {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.chart-skill__option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 2px solid var(--songi-border);
+  border-radius: 999px;
+  background: var(--songi-surface);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chart-skill__option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chart-skill__option:has(input:checked) {
+  border-color: var(--songi-primary);
+  background: var(--songi-surface-muted);
+}
+
+.chart-skill__option:has(input:focus-visible) {
+  box-shadow: var(--songi-focus);
+}
+
 /*
- * 읽기 숙련도(라이트너 상자 1~5). 칸 바탕색과 아래 막대 길이로 함께 보여 준다(색만으로 구별하지 않는다).
+ * 숙련도(라이트너 상자 1~5, 읽기나 쓰기). 칸 바탕색과 아래 막대 길이로 함께 보여 준다(색만으로 구별하지 않는다).
  * 1단계는 막 틀렸거나 익히는 중이라 따뜻한 색, 5단계로 갈수록 초록이 짙어진다.
  */
 .chart,

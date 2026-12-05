@@ -14,6 +14,8 @@
 }
 
 .deck__back {
+  /* 작은 버튼이지만 누르는 자리는 44px을 지킨다. */
+  min-height: 2.75rem;
   padding-left: 0.5rem;
   color: var(--songi-text);
 }
