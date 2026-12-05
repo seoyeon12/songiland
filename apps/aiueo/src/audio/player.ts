@@ -1,4 +1,5 @@
 import type { KanaChar } from '../data/kana';
+import type { Word } from '../data/words';
 import { AUDIO_FILE_IDS } from './manifest';
 
 /**
@@ -18,6 +19,13 @@ export interface KanaAudio {
    * 목소리 목록을 아직 받지 못했으면 낼 수 있다고 본다. 그때는 `play` 결과로 다시 판단한다.
    */
   canPlay(kana: KanaChar): boolean;
+  /** 예시 단어 소리. 문자와 같은 규칙(터치 처리 안에서만, 파일이 없으면 임시 음성)을 따른다. */
+  playWord(word: Word): PlayResult;
+}
+
+/** 단어 음원 파일 id. 문자 id(`hiragana-ka`)와 겹치지 않게 앞에 `word-`를 붙인다. */
+export function wordAudioId(word: Pick<Word, 'id'>): string {
+  return `word-${word.id}`;
 }
 
 /** 음원 파일 주소. 앱이 서브도메인 루트에서 동작하므로 절대 경로로 둔다. */
@@ -80,7 +88,7 @@ export function createKanaAudio({
     return 'file';
   }
 
-  function speak(kana: KanaChar): PlayResult {
+  function speak(text: string): PlayResult {
     if (!speech) {
       return 'unavailable';
     }
@@ -90,7 +98,7 @@ export function createKanaAudio({
       return 'unavailable';
     }
     speech.cancel();
-    const utterance = createUtterance(kana.char);
+    const utterance = createUtterance(text);
     utterance.lang = 'ja-JP';
     utterance.rate = SPEECH_RATE;
     if (voice) {
@@ -102,7 +110,12 @@ export function createKanaAudio({
 
   return {
     play(kana) {
-      return fileIds.has(kana.id) ? playFile(kana.id) : speak(kana);
+      return fileIds.has(kana.id) ? playFile(kana.id) : speak(kana.char);
+    },
+    playWord(word) {
+      const id = wordAudioId(word);
+      // 구의 띄어쓰기는 읽을 때 쉼이 되지 않게 붙여 읽힌다.
+      return fileIds.has(id) ? playFile(id) : speak(word.text.replace(/\s+/g, ''));
     },
     canPlay(kana) {
       if (fileIds.has(kana.id)) {

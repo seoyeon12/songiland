@@ -1,5 +1,6 @@
 import { getKana, type KanaChar } from '../data/kana';
-import { audioUrl, createKanaAudio, pickJapaneseVoice, SPEECH_RATE } from './player';
+import type { Word } from '../data/words';
+import { audioUrl, createKanaAudio, pickJapaneseVoice, SPEECH_RATE, wordAudioId } from './player';
 
 const KA = getKana('hiragana-ka') as KanaChar;
 
@@ -66,6 +67,34 @@ describe('kana audio', () => {
   it('reports unavailable without speech synthesis', () => {
     const audio = createKanaAudio({ fileIds: new Set(), speech: undefined });
     expect(audio.play(KA)).toBe('unavailable');
+  });
+});
+
+describe('word audio', () => {
+  const phrase: Word = { id: 'honwo-yomu', text: 'ほんを よむ', meaning: '책을 읽다' };
+
+  it('reads a word with the Japanese voice, joining a phrase without the space', () => {
+    const speech = fakeSpeech([voice('ja-JP')]);
+    const audio = createKanaAudio({ fileIds: new Set(), speech, createUtterance: utterance });
+    expect(audio.playWord(phrase)).toBe('speech');
+    const spoken = speech.speak.mock.calls[0]?.[0] as SpeechSynthesisUtterance;
+    expect(spoken).toMatchObject({ text: 'ほんをよむ', lang: 'ja-JP' });
+  });
+
+  it('plays the reviewed word file under its own id', () => {
+    const fake = { src: '', currentTime: 0, play: vi.fn(() => Promise.resolve()) };
+    const audio = createKanaAudio({
+      fileIds: new Set([wordAudioId(phrase)]),
+      createAudio: () => fake,
+      speech: undefined,
+    });
+    expect(audio.playWord(phrase)).toBe('file');
+    expect(fake.src).toBe('/audio/word-honwo-yomu.mp3');
+  });
+
+  it('stays silent without a Japanese voice', () => {
+    const audio = createKanaAudio({ fileIds: new Set(), speech: fakeSpeech([voice('en-US')]) });
+    expect(audio.playWord(phrase)).toBe('unavailable');
   });
 });
 

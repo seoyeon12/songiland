@@ -369,14 +369,25 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* 방식 네 가지. 320px 화면에서는 "보고 고르기"가 한 줄에 들어가도록 두 줄로 나눈다. */
+/*
+ * 방식 다섯 가지. 320px 화면에서는 "보고 고르기"가 한 줄에 들어가도록 두 칸씩 놓고,
+ * 혼자 남는 마지막 칸은 한 줄을 다 쓴다. 넓은 화면에서는 한 줄에 다섯 칸.
+ */
 .segmented--modes {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-@media (min-width: 30rem) {
+.segmented--modes > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 36rem) {
   .segmented--modes {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .segmented--modes > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
 }
 

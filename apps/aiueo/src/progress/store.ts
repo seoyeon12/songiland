@@ -24,10 +24,10 @@ import {
 export const STORE_KEY = 'songiland:aiueo:v1';
 const PROBE_KEY = 'songiland:aiueo:probe';
 
-/** 학습 탭에서 고른 방식. 카드 넘기기, 문자 보고 발음 고르기, 소리 듣고 문자 고르기, 획순 쓰기. */
-export type StudyMode = 'cards' | 'read' | 'listen' | 'write';
+/** 학습 탭에서 고른 방식. 카드 넘기기, 문자 보고 발음 고르기, 소리 듣고 문자 고르기, 획순 쓰기, 단어 속 문자 고르기. */
+export type StudyMode = 'cards' | 'read' | 'listen' | 'write' | 'word';
 
-const STUDY_MODES: readonly StudyMode[] = ['cards', 'read', 'listen', 'write'];
+const STUDY_MODES: readonly StudyMode[] = ['cards', 'read', 'listen', 'write', 'word'];
 
 /** 문자→발음 퀴즈의 보기 표기. 로마자 글자 또는 표기 없는 소리 버튼. */
 export type ChoiceStyle = 'romaji' | 'sound';

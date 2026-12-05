@@ -65,6 +65,7 @@ describe('routes', () => {
       { screen: 'quiz', range: 'review', mode: 'read', choices: 'romaji' },
       { screen: 'quiz', range: 'mine', mode: 'read', choices: 'sound', shuffle: 3 },
       { screen: 'quiz', range: 'seion', mode: 'listen', choices: 'romaji', shuffle: 12 },
+      { screen: 'quiz', range: 'row-ka', mode: 'word', choices: 'romaji', shuffle: 9 },
       { screen: 'write', range: 'weak' },
       { screen: 'write', range: 'mine', shuffle: 5 },
       { screen: 'about' },

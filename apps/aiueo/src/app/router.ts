@@ -9,7 +9,7 @@ import type { ChoiceStyle } from '../progress/store';
  * - 카드 넘기기 `/cards/<범위>?at=<문자 id>&shuffle=<시드>&reveal=1`은 탭 위에 push한다.
  *   카드를 넘기면 `at`만 replace로 바꿔, 새로 고쳐도 보던 카드에서 다시 연다.
  *   뒤로가기는 언제나 한 번에 카드를 연 탭으로 돌아간다.
- * - 퀴즈 `/quiz/<범위>?mode=listen&choices=sound&shuffle=<시드>`도 탭 위에 push한다.
+ * - 퀴즈 `/quiz/<범위>?mode=listen|word&choices=sound&shuffle=<시드>`도 탭 위에 push한다.
  *   `mode`가 없으면 문자 보고 발음 고르기, `choices`가 없으면 로마자 보기다. 문제 목록은 시드로
  *   정해지고, 푼 진도는 주소에 남기지 않는다(새로 고치면 같은 시드로 처음부터).
  * - 쓰기 `/write/<범위>?shuffle=<시드>`도 같다. 쓸 문자 목록은 시드로 정해지고 진도는 주소에 남기지 않는다.
@@ -28,8 +28,13 @@ export type DeckRoute = {
   reveal?: boolean;
 };
 
-/** 퀴즈 방향. `read`: 문자를 보고 발음 고르기, `listen`: 소리를 듣고 문자 고르기. */
-export type QuizMode = 'read' | 'listen';
+/**
+ * 퀴즈 방식. `read`: 문자를 보고 발음 고르기, `listen`: 소리를 듣고 문자 고르기,
+ * `word`: 단어 속 빈칸에 들어갈 문자 고르기(기획서 6.5).
+ */
+export type QuizMode = 'read' | 'listen' | 'word';
+
+const QUIZ_MODES: readonly QuizMode[] = ['read', 'listen', 'word'];
 
 export type QuizRoute = {
   screen: 'quiz';
@@ -94,10 +99,11 @@ export function parseRoute(pathname: string, search: string): Route {
     const route: QuizRoute = {
       screen: 'quiz',
       range: quiz[1],
-      mode: params.get('mode') === 'listen' ? 'listen' : 'read',
+      mode: QUIZ_MODES.find((mode) => mode === params.get('mode')) ?? 'read',
       choices: params.get('choices') === 'sound' ? 'sound' : 'romaji',
     };
-    if (route.mode === 'listen') {
+    // 보기 표기는 문자를 보고 발음 고르기에서만 쓴다.
+    if (route.mode !== 'read') {
       route.choices = 'romaji';
     }
     const shuffle = readShuffle(params);
@@ -154,8 +160,8 @@ export function routeUrl(route: Route): string {
 
 function quizUrl(route: QuizRoute): string {
   const params = new URLSearchParams();
-  if (route.mode === 'listen') {
-    params.set('mode', 'listen');
+  if (route.mode !== 'read') {
+    params.set('mode', route.mode);
   } else if (route.choices === 'sound') {
     params.set('choices', 'sound');
   }

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { KanaAudio, PlayResult } from '../audio/player';
 import { HIRAGANA_SEION, type KanaChar } from '../data/kana';
 import { STROKE_SOURCE, STROKE_VIEW_BOX, strokesOf } from '../data/strokes';
+import { buildWordQuiz } from '../features/quiz/questions';
 import { resample, strokePoints, type Point } from '../features/writing/geometry';
 import { createProgressStore, STORE_KEY } from '../progress/store';
 import { App } from './App';
@@ -18,6 +19,10 @@ function fakeAudio(result: PlayResult = 'speech', canPlay = result !== 'unavaila
       return result;
     },
     canPlay: () => canPlay,
+    playWord(word) {
+      played.push(word.text);
+      return result;
+    },
   };
   return { audio, played };
 }
@@ -859,3 +864,92 @@ function cleanupAndRender(path: string, now: Date) {
   cleanup();
   renderApp(path, undefined, { now });
 }
+
+describe('words (단어 속 문자 고르기)', () => {
+  const ROW_KA = HIRAGANA_SEION.filter((kana) => kana.row === 'ka');
+
+  /** 같은 시드로 화면과 같은 문제 목록을 만든다(숙련도가 비어 있을 때). */
+  function expected(seed: number) {
+    return buildWordQuiz(ROW_KA, { seed, mastery: {}, today: '2026-11-28' });
+  }
+
+  function choiceByChar(char: string) {
+    return within(screen.getByRole('list', { name: '보기' })).getByRole('button', {
+      name: new RegExp(`^${char}`),
+    });
+  }
+
+  it('starts from the study tab and fills the blank, playing the word and saving reading', () => {
+    const { store, played } = renderApp('/study');
+    fireEvent.click(screen.getByRole('radio', { name: /단어/ }));
+    expect(store.settings().studyMode).toBe('word');
+    fireEvent.click(screen.getByRole('button', { name: /か행/ }));
+    expect(window.location.pathname).toBe('/quiz/row-ka');
+    expect(window.location.search).toMatch(/^\?mode=word&shuffle=\d+$/);
+    expect(played).toEqual([]);
+  });
+
+  it('shows the word with a blank and its meaning, then reveals the reading', () => {
+    const { store, played } = renderApp('/quiz/row-ka?mode=word&shuffle=5');
+    const [first] = expected(5);
+    if (!first?.word) {
+      throw new Error('no word question');
+    }
+    const word = screen.getByRole('img', { name: /빈칸/ });
+    expect(word).toHaveAccessibleName(expect.stringContaining(`뜻: ${first.word.word.meaning}`));
+    expect(document.querySelectorAll('.word__cell--blank')).toHaveLength(first.word.blanks.length);
+    expect(screen.getByText(first.word.word.meaning)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: /단어 듣기/ }));
+    expect(played).toEqual([first.word.word.text]);
+
+    fireEvent.click(choiceByChar(first.answer.char));
+    expect(live()).toHaveTextContent(`정답! ${first.answer.char}`);
+    expect(live()).toHaveTextContent(first.word.word.meaning);
+    expect(played).toEqual([first.word.word.text, first.word.word.text]);
+    expect(document.querySelector('.word__cell--filled')).toHaveTextContent(first.answer.char);
+    expect(store.mastery().reading[first.answer.id]).toMatchObject({ box: 2 });
+    expect(store.mastery().writing).toEqual({});
+  });
+
+  it('counts a wrong blank and offers the character on the result screen', () => {
+    renderApp('/quiz/row-ka?mode=word&shuffle=5');
+    const questions = expected(5);
+    questions.forEach((question, index) => {
+      const wrong = question.choices.find((choice) => choice.id !== question.answer.id);
+      fireEvent.click(choiceByChar(index === 0 && wrong ? wrong.char : question.answer.char));
+      fireEvent.click(
+        screen.getByRole('button', { name: index + 1 < questions.length ? '다음 문제' : '결과 보기' }),
+      );
+    });
+    expect(document.querySelector('.quiz__score')).toHaveTextContent(
+      `${questions.length - 1} / ${questions.length} 맞혔어요`,
+    );
+    expect(screen.getByRole('list', { name: '틀린 문자' })).toHaveTextContent(
+      questions[0]?.answer.char ?? '',
+    );
+  });
+
+  it('hides the word sound on a device without a Japanese voice but still asks', () => {
+    renderApp('/quiz/row-ka?mode=word&shuffle=5', 'unavailable');
+    expect(screen.queryByRole('button', { name: /단어 듣기/ })).toBeNull();
+    expect(screen.getByRole('img', { name: /빈칸/ })).toBeVisible();
+  });
+
+  it('runs on the bookmarks from 내 문자', () => {
+    const { store } = renderApp('/mine');
+    cleanup();
+    store.toggleBookmark('hiragana-wo');
+    renderApp('/mine');
+    fireEvent.click(screen.getByRole('button', { name: '단어 풀기' }));
+    expect(window.location.pathname).toBe('/quiz/mine');
+    expect(screen.getByText('1 / 1')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /빈칸/ })).toHaveAccessibleName(/뜻: (책을 읽다|꽃을 보다)/);
+  });
+
+  it('shows example words on the back of a card', () => {
+    renderApp('/cards/seion?at=hiragana-ne&reveal=1');
+    expect(card()).toHaveTextContent('ねこ');
+    expect(card()).toHaveTextContent('고양이');
+  });
+});

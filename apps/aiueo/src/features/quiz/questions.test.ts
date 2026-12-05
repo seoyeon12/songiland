@@ -1,7 +1,15 @@
 import { confusablesOf } from '../../data/confusables';
 import { getKana, HIRAGANA_SEION, type KanaChar } from '../../data/kana';
 import type { MasteryMap } from '../../progress/mastery';
-import { buildChoices, buildQuiz, CHOICE_COUNT, pickQuizKana, QUIZ_LENGTH } from './questions';
+import { isWordText } from '../../data/words';
+import {
+  buildChoices,
+  buildQuiz,
+  buildWordQuiz,
+  CHOICE_COUNT,
+  pickQuizKana,
+  QUIZ_LENGTH,
+} from './questions';
 
 const kana = (key: string) => getKana(`hiragana-${key}`) as KanaChar;
 const chars = (items: readonly KanaChar[]) => items.map((item) => item.char);
@@ -112,5 +120,60 @@ describe('buildQuiz', () => {
     const picked = pickQuizKana(HIRAGANA_SEION, plan(5, studied));
     const fresh = chars(HIRAGANA_SEION.slice(40));
     expect(chars(picked)).toEqual(expect.arrayContaining(fresh));
+  });
+});
+
+describe('buildWordQuiz', () => {
+  const plan = (seed: number) => ({ seed, mastery: {}, today: TODAY });
+
+  it('blanks every place of the asked character in one of its words', () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      for (const question of buildWordQuiz(HIRAGANA_SEION, plan(seed))) {
+        const prompt = question.word;
+        expect(prompt).toBeDefined();
+        if (!prompt) {
+          continue;
+        }
+        expect(prompt.blanks.length).toBeGreaterThan(0);
+        prompt.kana.forEach((item, position) => {
+          expect(item.id === question.answer.id).toBe(prompt.blanks.includes(position));
+        });
+        expect(question.choices).toHaveLength(CHOICE_COUNT);
+        expect(question.choices.map((item) => item.id)).toContain(question.answer.id);
+      }
+    }
+  });
+
+  it('is repeatable for the same seed and asks up to ten characters', () => {
+    expect(buildWordQuiz(HIRAGANA_SEION, plan(3))).toEqual(buildWordQuiz(HIRAGANA_SEION, plan(3)));
+    expect(buildWordQuiz(HIRAGANA_SEION, plan(3))).toHaveLength(QUIZ_LENGTH);
+    const row = HIRAGANA_SEION.filter((item) => item.row === 'ha');
+    expect(buildWordQuiz(row, plan(3))).toHaveLength(5);
+  });
+
+  it('never offers a choice that would spell another listed word', () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      for (const question of buildWordQuiz([kana('na'), kana('ko'), kana('shi')], plan(seed))) {
+        const prompt = question.word;
+        if (!prompt) {
+          continue;
+        }
+        for (const choice of question.choices) {
+          if (choice.id === question.answer.id) {
+            continue;
+          }
+          const text = prompt.kana
+            .map((item, index) => (prompt.blanks.includes(index) ? choice.char : item.char))
+            .join('');
+          expect(isWordText(text)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('covers を with a short phrase', () => {
+    const [question] = buildWordQuiz([kana('wo')], plan(1));
+    expect(question?.word?.word.text).toMatch(/を /);
+    expect(question?.choices.map((item) => item.char)).not.toContain('お');
   });
 });

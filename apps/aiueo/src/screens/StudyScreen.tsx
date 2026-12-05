@@ -36,6 +36,7 @@ const MODES: ReadonlyArray<{ mode: StudyMode; label: string; detail: string }> =
   { mode: 'read', label: '보고 고르기', detail: '문자 → 발음' },
   { mode: 'listen', label: '듣고 고르기', detail: '소리 → 문자' },
   { mode: 'write', label: '쓰기', detail: '획순대로' },
+  { mode: 'word', label: '단어', detail: '빈칸 채우기' },
 ];
 
 /** 한 판에 내는 문자 수의 한도. 카드는 범위를 모두 본다. */
@@ -43,6 +44,7 @@ const ROUND_LENGTH: Partial<Record<StudyMode, number>> = {
   read: QUIZ_LENGTH,
   listen: QUIZ_LENGTH,
   write: WRITE_LENGTH,
+  word: QUIZ_LENGTH,
 };
 
 const NO_SOUND = '이 기기에서는 일본어 소리를 낼 수 없어서 쓸 수 없어요.';
@@ -188,6 +190,12 @@ export function StudyScreen({
 
       {mode === 'listen' && (
         <p className="aiueo__lead">소리를 듣고 알맞은 글자를 골라요. 문제마다 ▶ 듣기를 눌러요.</p>
+      )}
+
+      {mode === 'word' && (
+        <p className="aiueo__lead">
+          뜻을 보고 단어 속 빈칸에 들어갈 글자를 골라요. ▶ 단어 듣기로 소리도 들을 수 있어요.
+        </p>
       )}
 
       {mode === 'write' && (

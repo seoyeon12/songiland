@@ -12,6 +12,8 @@ export type MineScreenProps = {
   onQuiz: () => void;
   /** 담은 문자로 획순 쓰기. */
   onWrite: () => void;
+  /** 담은 문자로 단어 속 문자 고르기. */
+  onWord: () => void;
 };
 
 /** 내 문자 탭: ★로 담은 문자만 모아 본다(기획서 7장). */
@@ -22,6 +24,7 @@ export function MineScreen({
   onStart,
   onQuiz,
   onWrite,
+  onWord,
 }: MineScreenProps) {
   const kana = bookmarkedKana(bookmarks);
 
@@ -66,6 +69,9 @@ export function MineScreen({
             </button>
             <button type="button" className="btn btn--large" onClick={onWrite}>
               써 보기
+            </button>
+            <button type="button" className="btn btn--large" onClick={onWord}>
+              단어 풀기
             </button>
           </div>
         </>

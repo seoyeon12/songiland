@@ -280,3 +280,65 @@
   min-width: 0;
   padding-inline: 0.75rem;
 }
+
+/* --- 단어 속 문자 고르기 --- */
+.quiz__prompt--word {
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.word {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.word__part {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.word__cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(2.75rem, 15vw, 3.75rem);
+  aspect-ratio: 1;
+  font-family: var(--aiueo-kana-font);
+  font-size: clamp(2rem, 11vw, 2.75rem);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.word__cell--blank {
+  border: 2px dashed var(--songi-border-strong);
+  border-radius: var(--songi-radius-sm);
+  background: var(--songi-surface-muted);
+}
+
+.word__cell--filled {
+  border-style: solid;
+  border-color: var(--quiz-right);
+  background: var(--quiz-right-soft);
+  color: var(--quiz-right);
+}
+
+.word__meaning {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.word__romaji {
+  margin: 0;
+  color: var(--songi-text-muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.word__listen {
+  min-height: 2.75rem;
+}

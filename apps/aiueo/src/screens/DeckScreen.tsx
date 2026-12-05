@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent } from 'react';
 import type { DeckRoute } from '../app/router';
 import type { KanaChar } from '../data/kana';
+import { wordsWith } from '../data/words';
 import { MINE_RANGE_ID, resolveRange, shuffled, type StudyProgress } from '../study/ranges';
 import './deck.css';
 
@@ -177,6 +178,7 @@ export function DeckScreen({
                   </span>
                 )}
                 {side === 'back' && card.note && <span className="card__note">{card.note}</span>}
+                {side === 'back' && <CardWords kana={card} />}
               </button>
             </div>
             <p id={hintId} className="deck__hint">
@@ -235,5 +237,30 @@ function DeckMessage({ text, onBack }: { text: string; onBack: () => void }) {
         돌아가기
       </button>
     </div>
+  );
+}
+
+/** 카드 뒷면에 보여 줄 예시 단어 수. 카드 한 장에 들어가도록 둘만 보인다. */
+const CARD_WORDS = 2;
+
+/** 카드 뒷면의 예시 단어(기획서 6.1). 그 문자를 굵게 보여 준다. */
+function CardWords({ kana }: { kana: KanaChar }) {
+  const words = wordsWith(kana).slice(0, CARD_WORDS);
+  if (words.length === 0) {
+    return null;
+  }
+  return (
+    <span className="card__words">
+      {words.map((word) => (
+        <span key={word.id} className="card__word">
+          <span lang="ja">
+            {[...word.text].map((char, index) =>
+              char === kana.char ? <b key={index}>{char}</b> : char,
+            )}
+          </span>{' '}
+          <span className="card__word-meaning">{word.meaning}</span>
+        </span>
+      ))}
+    </span>
   );
 }

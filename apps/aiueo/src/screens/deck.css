@@ -175,3 +175,29 @@
   margin: 0;
   color: var(--songi-text-muted);
 }
+
+/* 카드 뒷면 예시 단어. 그 문자는 굵게. */
+.card__words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.875rem;
+  max-width: 20rem;
+  font-size: 1rem;
+}
+
+.card__word [lang='ja'] {
+  font-family: var(--aiueo-kana-font);
+  font-size: 1.25rem;
+}
+
+.card__word b {
+  color: var(--songi-accent-text);
+  font-weight: 800;
+}
+
+.card__word-meaning {
+  color: var(--songi-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}

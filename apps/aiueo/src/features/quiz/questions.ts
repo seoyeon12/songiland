@@ -1,5 +1,6 @@
 import { confusablesOf } from '../../data/confusables';
 import { HIRAGANA_SEION, type KanaChar } from '../../data/kana';
+import { isWordText, kanaOf, wordsWith, type Word } from '../../data/words';
 import { isDue, type MasteryMap } from '../../progress/mastery';
 import { shuffled } from '../../study/ranges';
 
@@ -9,10 +10,19 @@ export const QUIZ_LENGTH = 10;
 /** 보기 수(4지선다). */
 export const CHOICE_COUNT = 4;
 
+/** 단어 속 문자 고르기의 문제 단어. `blanks`는 빈칸으로 둘 글자 자리(띄어쓰기를 뺀 순서)다. */
+export type WordPrompt = {
+  word: Word;
+  kana: KanaChar[];
+  blanks: number[];
+};
+
 export type Question = {
   answer: KanaChar;
   /** 정답을 포함한 보기. 화면에 이 순서로 보여 준다. */
   choices: KanaChar[];
+  /** 단어 속 문자 고르기에서만 있다. */
+  word?: WordPrompt;
 };
 
 export type QuizPlan = {
@@ -97,4 +107,40 @@ export function buildQuiz(kana: readonly KanaChar[], plan: QuizPlan): Question[]
     answer,
     choices: buildChoices(answer, deriveSeed(plan.seed, index + 10)),
   }));
+}
+
+/** 빈칸에 이 문자를 넣으면 단어 목록의 다른 단어가 되는가(はな의 な 자리에 こ → はこ). */
+function makesAnotherWord(prompt: WordPrompt, kana: KanaChar): boolean {
+  const chars = prompt.kana.map((item, index) =>
+    prompt.blanks.includes(index) ? kana.char : item.char,
+  );
+  // 구는 띄어쓰기 자리를 되살려 견준다.
+  let at = 0;
+  const text = [...prompt.word.text]
+    .map((char) => (/\s/.test(char) ? char : (chars[at++] as string)))
+    .join('');
+  return text !== prompt.word.text && isWordText(text);
+}
+
+/**
+ * 단어 속 문자 고르기(기획서 6.5). 문자를 고르는 규칙은 퀴즈와 같고(최대 10문제, 읽기 숙련도 기준),
+ * 문자마다 그 문자가 든 단어 하나를 시드로 골라 그 문자 자리를 모두 빈칸으로 둔다(같은 글자가 두 번 들어
+ * 있으면 둘 다 빈칸이라 답이 드러나지 않는다). 보기는 퀴즈와 같은 방식으로 만들되, 빈칸에 넣으면 다른
+ * 단어가 되는 글자는 뺀다. 뜻을 보여 주니 틀린 답은 아니지만 초학자에게 억울하다.
+ */
+export function buildWordQuiz(kana: readonly KanaChar[], plan: QuizPlan): Question[] {
+  const withWords = kana.filter((item) => wordsWith(item).length > 0);
+  return pickQuizKana(withWords, plan).map((answer, index) => {
+    const seed = deriveSeed(plan.seed, index + 10);
+    const words = wordsWith(answer);
+    const word = words[deriveSeed(seed, 4) % words.length] as Word;
+    const chars = kanaOf(word.text);
+    const prompt: WordPrompt = {
+      word,
+      kana: chars,
+      blanks: chars.flatMap((item, position) => (item.id === answer.id ? [position] : [])),
+    };
+    const pool = HIRAGANA_SEION.filter((item) => !makesAnotherWord(prompt, item));
+    return { answer, choices: buildChoices(answer, seed, pool), word: prompt };
+  });
 }

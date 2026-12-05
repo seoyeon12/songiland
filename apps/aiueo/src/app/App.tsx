@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type MouseEvent } from 'reac
 import { createKanaAudio, type KanaAudio, type PlayResult } from '../audio/player';
 import { TabBar } from '../components/TabBar';
 import { HIRAGANA_SEION, type KanaChar } from '../data/kana';
+import type { Word } from '../data/words';
 import { dayKey, type Skill } from '../progress/mastery';
 import { createProgressStore, type ProgressStore, type StudyMode } from '../progress/store';
 import { AboutScreen } from '../screens/AboutScreen';
@@ -13,7 +14,7 @@ import { QuizScreen } from '../screens/QuizScreen';
 import { StudyScreen } from '../screens/StudyScreen';
 import { WriteScreen } from '../screens/WriteScreen';
 import { bookmarkedKana, MINE_RANGE_ID, newShuffleSeed, type StudyProgress } from '../study/ranges';
-import { routeUrl, useRoute, type QuizRoute, type Route } from './router';
+import { routeUrl, useRoute, type QuizMode, type QuizRoute, type Route } from './router';
 import './app.css';
 
 // 로컬 dev 서버에서는 포털 dev 서버로, 배포본에서는 songiland.arosys.kr로 돌아간다.
@@ -73,13 +74,22 @@ export function App(props: AppProps) {
     return result;
   }
 
+  /** 단어 소리. 문자 소리와 같은 규칙이다. */
+  function playWord(word: Word): PlayResult {
+    const result = audio.playWord(word);
+    if (result === 'unavailable') {
+      setNotice(SOUND_UNAVAILABLE);
+    }
+    return result;
+  }
+
   /** 글자를 누르면 소리를 내고 그 글자 카드를 뒷면(발음)으로 연다. */
   function openCard(kana: KanaChar, range: string) {
     play(kana);
     go({ screen: 'deck', range, at: kana.id, reveal: true }, 'push');
   }
 
-  function quizRoute(range: string, mode: 'read' | 'listen'): QuizRoute {
+  function quizRoute(range: string, mode: QuizMode): QuizRoute {
     return {
       screen: 'quiz',
       range,
@@ -137,6 +147,7 @@ export function App(props: AppProps) {
           progress={progress}
           soundSupported={soundSupported}
           onPlay={play}
+          onPlayWord={playWord}
           onAnswer={(kana, correct) => store.recordAnswer('reading', kana.id, correct, now())}
           onToggleBookmark={store.toggleBookmark}
           onRestart={() => go({ ...route, shuffle: newShuffleSeed() }, 'replace')}
@@ -222,6 +233,7 @@ export function App(props: AppProps) {
             onSelect={(kana) => openCard(kana, MINE_RANGE_ID)}
             onStart={() => go({ screen: 'deck', range: MINE_RANGE_ID }, 'push')}
             onQuiz={() => go(quizRoute(MINE_RANGE_ID, 'read'), 'push')}
+            onWord={() => go(quizRoute(MINE_RANGE_ID, 'word'), 'push')}
             onWrite={() =>
               go({ screen: 'write', range: MINE_RANGE_ID, shuffle: newShuffleSeed() }, 'push')
             }

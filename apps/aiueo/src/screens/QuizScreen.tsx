@@ -3,7 +3,8 @@ import type { QuizRoute } from '../app/router';
 import type { PlayResult } from '../audio/player';
 import { StudyResult, type StudyResultItem } from '../components/StudyResult';
 import type { KanaChar } from '../data/kana';
-import { buildQuiz, type Question } from '../features/quiz/questions';
+import { wordRomaji, type Word } from '../data/words';
+import { buildQuiz, buildWordQuiz, type Question, type WordPrompt } from '../features/quiz/questions';
 import {
   MINE_RANGE_ID,
   resolveRange,
@@ -23,6 +24,8 @@ export type QuizScreenProps = {
   soundSupported: boolean;
   /** 소리 재생. 반드시 터치·클릭 처리 안에서 부른다(iOS). */
   onPlay: (kana: KanaChar) => PlayResult;
+  /** 단어 소리. 같은 규칙으로 터치·클릭 처리 안에서만 부른다. */
+  onPlayWord: (word: Word) => PlayResult;
   /** 답 하나를 숙련도에 반영한다. */
   onAnswer: (kana: KanaChar, correct: boolean) => void;
   onToggleBookmark: (id: string) => void;
@@ -47,6 +50,8 @@ const EMPTY_TEXT: Record<string, string> = {
  * - `read`: 문자를 보고 발음 고르기. 보기는 로마자, 또는 표기 없는 소리 버튼(눌러 듣고 "이걸로").
  * - `listen`: 소리를 듣고 문자 고르기. 첫 문제도 ▶ 듣기를 눌러야 시작한다(iOS는 자동 재생을 막는다).
  *   다음 문제 소리는 "다음 문제" 버튼을 누른 그 처리 안에서 바로 낸다.
+ * - `word`: 단어 속 빈칸에 들어갈 문자 고르기(기획서 6.5). 뜻을 늘 보여 주고, 단어 소리는 ▶ 단어 듣기로
+ *   들을 수 있다(소리 없이도 풀 수 있다). 답을 내면 그 클릭 안에서 단어 소리를 들려준다.
  *
  * 문제 목록은 시작할 때 고정한다. 풀다가 ★를 바꾸거나 숙련도가 바뀌어도 이번 판은 그대로다.
  */
@@ -56,6 +61,7 @@ export function QuizScreen({
   progress,
   soundSupported,
   onPlay,
+  onPlayWord,
   onAnswer,
   onToggleBookmark,
   onRestart,
@@ -67,11 +73,13 @@ export function QuizScreen({
     if (!range) {
       return null;
     }
-    const questions = buildQuiz(range.kana, {
+    const plan = {
       seed: route.shuffle ?? FALLBACK_SEED,
       mastery: progress.mastery,
       today: progress.today,
-    });
+    };
+    const questions =
+      route.mode === 'word' ? buildWordQuiz(range.kana, plan) : buildQuiz(range.kana, plan);
     return { label: range.label, questions };
   });
   const [index, setIndex] = useState(0);
@@ -111,6 +119,13 @@ export function QuizScreen({
     }
   }
 
+  /** 단어 소리. 낼 수 없으면 단어 듣기 단추를 거둔다(뜻만으로 풀 수 있다). */
+  function soundWord(word: Word) {
+    if (onPlayWord(word) === 'unavailable') {
+      setSoundBroken(true);
+    }
+  }
+
   function submit(id: string) {
     if (!question || chosen) {
       return;
@@ -121,14 +136,20 @@ export function QuizScreen({
     setPicked(null);
     setResults((previous) => [...previous, { kana: answer, correct }]);
     onAnswer(answer, correct);
+    const word = question.word?.word;
+    const said = word ? `${word.text}, ${wordRomaji(word.text)}, ${word.meaning}` : '';
     setAnnouncement(
       correct
-        ? `정답! ${answer.char}, ${answer.romaji}`
-        : `아쉬워요. 정답은 ${answer.char}, ${answer.romaji}`,
+        ? `정답! ${answer.char}, ${answer.romaji}${word ? `. ${said}` : ''}`
+        : `아쉬워요. 정답은 ${answer.char}, ${answer.romaji}${word ? `. ${said}` : ''}`,
     );
-    // 문자를 보고 고른 뒤에는 정답 소리를 들려준다. 소리가 안 되는 기기면 조용히 넘어간다.
+    // 문자를 보고 고른 뒤에는 정답 소리를, 단어 문제는 단어 소리를 들려준다. 소리가 안 되는 기기면
+    // 조용히 넘어간다.
     if (route.mode === 'read' && !soundBroken) {
       sound(answer);
+    }
+    if (word && !soundBroken) {
+      soundWord(word);
     }
   }
 
@@ -171,7 +192,13 @@ export function QuizScreen({
   );
 
   const title =
-    route.mode === 'listen' ? '듣고 고르기' : style === 'sound' ? '보고 고르기(소리)' : '보고 고르기';
+    route.mode === 'word'
+      ? '단어 속 문자'
+      : route.mode === 'listen'
+        ? '듣고 고르기'
+        : style === 'sound'
+          ? '보고 고르기(소리)'
+          : '보고 고르기';
 
   return (
     <div className="app aiueo deck quiz">
@@ -219,7 +246,14 @@ export function QuizScreen({
 
         {question && !listenBlocked && (
           <>
-            {route.mode === 'read' ? (
+            {route.mode === 'word' && question.word ? (
+              <WordPromptView
+                prompt={question.word}
+                revealed={chosen !== null}
+                canListen={!soundBroken}
+                onListen={() => question.word && soundWord(question.word.word)}
+              />
+            ) : route.mode === 'read' ? (
               <div className="quiz__prompt">
                 <span className="quiz__kana" lang="ja">
                   {question.answer.char}
@@ -239,7 +273,9 @@ export function QuizScreen({
             )}
 
             <p className="deck__hint">
-              {route.mode === 'listen'
+              {route.mode === 'word'
+                ? '빈칸에 들어갈 글자를 골라요.'
+                : route.mode === 'listen'
                 ? heard
                   ? '들은 소리의 글자를 골라요.'
                   : '먼저 ▶ 듣기를 눌러요.'
@@ -254,7 +290,7 @@ export function QuizScreen({
                   <ChoiceButton
                     kana={kana}
                     position={position}
-                    look={route.mode === 'listen' ? 'kana' : style}
+                    look={route.mode === 'read' ? style : 'kana'}
                     state={choiceState(kana, question, chosen, picked)}
                     revealed={chosen !== null}
                     disabled={chosen !== null || (route.mode === 'listen' && !heard)}
@@ -397,6 +433,72 @@ function QuizMessage({ text, onBack }: { text: string; onBack: () => void }) {
       <button type="button" className="btn btn--primary" onClick={onBack}>
         돌아가기
       </button>
+    </div>
+  );
+}
+
+/**
+ * 단어 문제의 단어. 글자마다 칸을 두고 빈칸은 □로 보여 준다. 답을 내면 빈칸을 채우고 로마자를 보여 준다.
+ * 화면 읽기 프로그램에는 "ね 빈칸, 뜻 고양이"처럼 한 덩어리로 읽어 준다.
+ */
+function WordPromptView({
+  prompt,
+  revealed,
+  canListen,
+  onListen,
+}: {
+  prompt: WordPrompt;
+  revealed: boolean;
+  canListen: boolean;
+  onListen: () => void;
+}) {
+  const { word, kana, blanks } = prompt;
+  // 띄어쓰기 자리를 되살려 낱말마다 묶는다.
+  let at = 0;
+  const parts = word.text.split(/\s+/).map((part) =>
+    [...part].map(() => {
+      const position = at;
+      at += 1;
+      return position;
+    }),
+  );
+  const spoken = parts
+    .map((positions) =>
+      positions
+        .map((position) =>
+          blanks.includes(position) && !revealed ? '빈칸' : (kana[position]?.char ?? ''),
+        )
+        .join(' '),
+    )
+    .join(', ');
+
+  return (
+    <div className="quiz__prompt quiz__prompt--word">
+      <p className="word" role="img" aria-label={`${spoken}. 뜻: ${word.meaning}`}>
+        {parts.map((positions, partIndex) => (
+          <span key={partIndex} className="word__part" aria-hidden>
+            {positions.map((position) => {
+              const blank = blanks.includes(position);
+              return (
+                <span
+                  key={position}
+                  className={`word__cell${blank ? ' word__cell--blank' : ''}${blank && revealed ? ' word__cell--filled' : ''}`}
+                  lang="ja"
+                >
+                  {blank && !revealed ? '' : kana[position]?.char}
+                </span>
+              );
+            })}
+          </span>
+        ))}
+      </p>
+      <p className="word__meaning">{word.meaning}</p>
+      {revealed && <p className="word__romaji">{wordRomaji(word.text)}</p>}
+      {canListen && (
+        <button type="button" className="btn btn--small word__listen" onClick={onListen}>
+          <span aria-hidden>▶</span> 단어 듣기
+        </button>
+      )}
     </div>
   );
 }
